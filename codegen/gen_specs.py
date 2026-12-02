@@ -156,12 +156,26 @@ def load_bcd_engine_counts(
 def _split_top_level_or(syntax: str) -> list[str]:
     """Split a CSS Value Definition Syntax string on top-level single `|` combinators."""
     parts: list[str] = []
+    in_quote = False
+    angle_depth = 0
     bracket_depth = 0
     paren_depth = 0
     start = 0
     n = len(syntax)
     for i, ch in enumerate(syntax):
-        if ch == "[":
+        if ch == "'":
+            in_quote = not in_quote
+            continue
+        if in_quote:
+            continue
+        if ch == "<":
+            angle_depth += 1
+        elif ch == ">":
+            if angle_depth > 0:
+                angle_depth -= 1
+        elif angle_depth > 0:
+            continue
+        elif ch == "[":
             bracket_depth += 1
         elif ch == "]":
             if bracket_depth > 0:

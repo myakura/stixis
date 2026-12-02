@@ -627,3 +627,15 @@ def test_merge_new_values_preserves_nested_groups_functions_and_double_bar() -> 
         "<display-outside> || [ <display-inside> | math ]"
         " | <display-outside> || [ <display-inside> | ruby ]"
     )
+    assert gen_specs._merge_new_values("'[' | ']'", "'['") == "'[' | ']'"
+    assert gen_specs._merge_new_values("'|'", "foo") == "'|' | foo"
+    assert (
+        gen_specs._merge_new_values("[ <ident-token> | '*' ]? '|'", "foo")
+        == "[ <ident-token> | '*' ]? '|' | foo"
+    )
+    assert (
+        gen_specs._merge_new_values("<[-token> | <]-token>", "<[-token>") == "<[-token> | <]-token>"
+    )
+    assert (
+        gen_specs._merge_new_values("<(-token> | <)-token>", "<(-token>") == "<(-token> | <)-token>"
+    )
