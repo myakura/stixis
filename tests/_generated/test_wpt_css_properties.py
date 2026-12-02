@@ -2083,6 +2083,8 @@ VALID_PROPERTY_CASES: tuple[tuple[str, str, str], ...] = (
     ('padding-block', '10px 20%', '10px 20%'),
     ('padding-inline', '20%', '20%'),
     ('padding-inline', '20% calc(20% + 10px)', '20% calc(20% + 10px)'),
+    ('clip-path', 'half-border-box', 'half-border-box'),
+    ('clip-path', 'inset(0px) half-border-box', 'inset(0px) half-border-box'),
     ('clip-path', 'none', 'none'),
     ('clip-path', 'inset(100%)', 'inset(100%)'),
     ('clip-path', 'inset(0 1px)', 'inset(0px 1px)'),
@@ -2419,6 +2421,10 @@ VALID_PROPERTY_CASES: tuple[tuple[str, str, str], ...] = (
     ('shape-margin', '10px', '10px'),
     ('shape-margin', '20em', '20em'),
     ('shape-margin', '37.5%', '37.5%'),
+    ('shape-outside', 'half-border-box', 'half-border-box'),
+    ('shape-outside', 'circle() half-border-box', 'circle() half-border-box'),
+    ('shape-outside', 'half-border-box circle()', 'circle() half-border-box'),
+    ('shape-outside', 'inset(10px) half-border-box', 'inset(10px) half-border-box'),
     ('shape-outside', "path('M 10 10 h 80 v 80 h -80 Z')", 'path("M 10 10 h 80 v 80 h -80 Z")'),
     ('shape-outside', 'shape(from 20px 40px, line to 20px 30px)', 'shape(from 20px 40px, line to 20px 30px)'),
     ('shape-outside', 'shape(from 0 0, line to 100% 100%)', 'shape(from 0px 0px, line to 100% 100%)'),
@@ -3433,6 +3439,11 @@ INVALID_PROPERTY_CASES: tuple[tuple[str, str], ...] = (
     ('background-clip', 'stroke-box'),
     ('background-clip', 'view-box'),
     ('background-clip', 'border'),
+    ('background-clip', 'text text'),
+    ('background-clip', 'border-area border-area'),
+    ('background-clip', 'border-area text border-area'),
+    ('background-clip', 'border-area padding-box'),
+    ('background-clip', 'padding-box text'),
     ('background-color', 'none'),
     ('background-color', 'black white'),
     ('background-color', 'black, white'),
@@ -6385,6 +6396,8 @@ XFAIL_VALID_PROPERTY_CASES: tuple[tuple[str, str, str | tuple[str, ...], str], .
     ('inset', 'auto auto auto', 'auto', 'cssom-shortest-or-computed-serialization-diff'),
     ('inset', 'auto auto auto auto', 'auto', 'cssom-shortest-or-computed-serialization-diff'),
     ('margin-block', 'auto auto', 'auto', 'cssom-shortest-or-computed-serialization-diff'),
+    ('clip-path', 'circle(7% at 8% 9%) half-border-box', 'circle(7% at 8% 9%) half-border-box', 'spec-grammar-mismatch-or-prose-syntax'),
+    ('clip-path', 'half-border-box circle(7% at 8% 9%)', 'circle(7% at 8% 9%) half-border-box', 'spec-grammar-mismatch-or-prose-syntax'),
     ('clip-path', 'circle(closest-side)', 'circle()', 'cssom-shortest-or-computed-serialization-diff'),
     ('clip-path', 'circle(4% at top right)', 'circle(4% at right top)', 'spec-grammar-mismatch-or-prose-syntax'),
     ('clip-path', 'ellipse(3%)', 'ellipse(3%)', 'spec-grammar-mismatch-or-prose-syntax'),
@@ -6642,8 +6655,8 @@ XFAIL_INVALID_PROPERTY_CASES: tuple[tuple[str, str, str], ...] = (
 )
 
 SKIPPED_PROPERTY_COUNTS: dict[str, int] = {
-    'disabled_min_engines': 532,
-    'unknown_property': 11,
+    'disabled_min_engines': 568,
+    'unknown_property': 2,
 }
 
 

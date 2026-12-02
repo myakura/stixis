@@ -13,6 +13,7 @@ allow_properties = [
 exclude_specs = [
     "css-color-6.json",
     "css-conditional-values.json",
+    "css-spatial.json",
     "svg-strokes.json",
 ]
 
