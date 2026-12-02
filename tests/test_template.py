@@ -195,7 +195,10 @@ def test_css_syntax_positions_reject_template_including_pr116_edge_cases() -> No
     payload = '"], body /*'
     digit_two = "2"
     with pytest.raises(StixisValidationError):
-        StyleRule(t'[data-x="a\\{payload}"] /*end*/', {"color": "red"})
+        StyleRule(
+            t'[data-x="a\\{payload}"] /*end*/',  # ty: ignore[invalid-argument-type]
+            {"color": "red"},
+        )
     with pytest.raises(StixisValidationError):
         serialize_value("content", t'"\\41{digit_two}"')
     with pytest.raises(StixisValidationError):
@@ -214,9 +217,15 @@ def test_css_syntax_positions_reject_template_including_pr116_edge_cases() -> No
     slash = "/"
     slash_payload = "/ body { display: none }"
     with pytest.raises(StixisValidationError):
-        StyleRule(t".ok /{' ' if False else ''}*{comment_break}*/", {"color": "red"})
+        StyleRule(
+            t".ok /{' ' if False else ''}*{comment_break}*/",  # ty: ignore[invalid-argument-type]
+            {"color": "red"},
+        )
     with pytest.raises(StixisValidationError):
-        StyleRule(t".ok {slash}*{comment_break}*/", {"color": "red"})
+        StyleRule(
+            t".ok {slash}*{comment_break}*/",  # ty: ignore[invalid-argument-type]
+            {"color": "red"},
+        )
     with pytest.raises(StixisValidationError):
         serialize_value("color", t"/* *{slash_payload} */")
 
@@ -237,7 +246,10 @@ def test_css_syntax_positions_reject_template_including_pr116_edge_cases() -> No
             serialize_value(target, val, at_rule=at_rule)
 
     with pytest.raises(StixisValidationError):
-        FontFace(font_family="Inter", src=t"url(/fonts/{slug}.woff2) format(woff2)")
+        FontFace(
+            font_family="Inter",
+            src=t"url(/fonts/{slug}.woff2) format(woff2)",  # ty: ignore[invalid-argument-type]
+        )
     with pytest.raises(StixisValidationError):
         FontFace(font_family="Inter", src=[t"url(/fonts/{slug}.woff2)"])
     with pytest.raises(StixisValidationError):
@@ -247,9 +259,9 @@ def test_css_syntax_positions_reject_template_including_pr116_edge_cases() -> No
     with pytest.raises(StixisValidationError):
         StyleRule("div", {"margin": [Px(10), t"{Px(20)}"]})
     with pytest.raises(StixisValidationError):
-        StyleRule(t".a", {"color": "red"})
+        StyleRule(t".a", {"color": "red"})  # ty: ignore[invalid-argument-type]
     with pytest.raises(StixisValidationError):
-        StyleRule([t".a"], {"color": "red"})
+        StyleRule([t".a"], {"color": "red"})  # ty: ignore[invalid-argument-type]
     with pytest.raises(StixisValidationError):
         AtRule("@media", t"(min-width: {Rem(48)})")
     with pytest.raises(StixisValidationError):
