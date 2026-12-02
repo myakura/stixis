@@ -7,6 +7,7 @@ Stixis (`stixis`) builds and validates everyday static CSS from Python 3.14+ dat
 * Install dependencies: `uv sync`
 * Run the test suite: `uv run pytest`
 * Check lint and formatting: `uv run ruff check` and `uv run ruff format --check`
+* Check types: `uv run ty check`
 * Regenerate and verify spec tables: `uv run python codegen/gen_specs.py` and `uv run python codegen/gen_specs.py --check --webref-dir .upstream/webref/ed/css --bcd-dir .upstream/bcd/css`
 * Regenerate and verify WPT tests: `uv run python codegen/gen_wpt_tests.py --wpt-dir .upstream/wpt/css` and `uv run python codegen/gen_wpt_tests.py --check --wpt-dir .upstream/wpt/css`
 * Diff upstream specs and WPT: `uv run python codegen/check_upstream.py [--webref-dir <dir>] [--wpt-dir <dir>] [--bcd-dir <dir>] [--min-engines 0..3] [--format markdown|json] [--update-baseline]`

@@ -76,6 +76,9 @@ jobs:
           uv run ruff check
           uv run ruff format --check
 
+      - name: Type check with ty
+        run: uv run ty check
+
       - name: Verify generated files are current against baseline upstream commits
         run: |
           uv run python codegen/gen_specs.py --check --webref-dir .upstream/webref/ed/css --bcd-dir .upstream/bcd/css

@@ -38,6 +38,7 @@ dev = [
     "pytest>=9.1.1",
     "hypothesis>=6.170.9",
     "ruff>=0.17.2",
+    "ty>=1.0.0",
 ]
 
 [project.scripts]
@@ -67,3 +68,9 @@ addopts = "-q"
 target-version = "py314"
 line-length = 100
 extend-exclude = [".upstream", "src/stixis/_generated", "tests/_generated"]
+
+[tool.ty.environment]
+extra-paths = ["codegen"]
+
+[tool.ty.src]
+exclude = [".upstream", "src/stixis/_generated", "tests/_generated"]
