@@ -153,10 +153,42 @@ def load_bcd_engine_counts(
     return counts
 
 
+def _split_top_level_or(syntax: str) -> list[str]:
+    """Split a CSS Value Definition Syntax string on top-level single `|` combinators."""
+    parts: list[str] = []
+    bracket_depth = 0
+    paren_depth = 0
+    start = 0
+    n = len(syntax)
+    for i, ch in enumerate(syntax):
+        if ch == "[":
+            bracket_depth += 1
+        elif ch == "]":
+            if bracket_depth > 0:
+                bracket_depth -= 1
+        elif ch == "(":
+            paren_depth += 1
+        elif ch == ")":
+            if paren_depth > 0:
+                paren_depth -= 1
+        elif ch == "|" and bracket_depth == 0 and paren_depth == 0:
+            prev_is_pipe = i > 0 and syntax[i - 1] == "|"
+            next_is_pipe = i + 1 < n and syntax[i + 1] == "|"
+            if not prev_is_pipe and not next_is_pipe:
+                part = syntax[start:i].strip()
+                if part:
+                    parts.append(part)
+                start = i + 1
+    tail = syntax[start:].strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
 def _merge_new_values(existing: str, new_values: str) -> str:
     """Append top-level `|` branches from `new_values` not already present in `existing`."""
-    existing_parts = [p.strip() for p in re.split(r"(?<!\|)\|(?!\|)", existing) if p.strip()]
-    for nv in [p.strip() for p in re.split(r"(?<!\|)\|(?!\|)", new_values) if p.strip()]:
+    existing_parts = _split_top_level_or(existing)
+    for nv in _split_top_level_or(new_values):
         if nv not in existing_parts:
             existing_parts.append(nv)
     return " | ".join(existing_parts)
