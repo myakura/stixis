@@ -13,6 +13,10 @@ import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from stixis import SerializationOptions
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = REPO_ROOT / "tests" / "_generated"
@@ -302,7 +306,7 @@ def _evaluate_valid_property_case(
     val: str,
     candidates: list[str],
     *,
-    opts: object,
+    opts: SerializationOptions,
     valid: list[tuple[str, str, str]],
     xfail_valid: list[tuple[str, str, str | tuple[str, ...], str]],
 ) -> None:

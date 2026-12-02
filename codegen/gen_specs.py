@@ -475,6 +475,42 @@ def extract_top_level_keywords(
     return out
 
 
+def extract_top_level_primitives(
+    node: ValueNode,
+    properties: dict[str, str],
+    values: dict[str, str],
+    visited: set[tuple[str, bool]] | None = None,
+) -> set[str]:
+    """Extract top-level primitive kinds (`<percentage>`, `<number>`, etc.) across references."""
+    if visited is None:
+        visited = set()
+    out: set[str] = set()
+
+    if isinstance(node, PrimitiveNode):
+        out.add(node.kind)
+    elif isinstance(node, (ExclusiveOrNode, AnyOrderNode, AllOfNode)):
+        for b in node.items:
+            out.update(extract_top_level_primitives(b, properties, values, visited))
+    elif isinstance(node, (MultiplierNode, NonEmptyGroupNode)):
+        out.update(extract_top_level_primitives(node.child, properties, values, visited))
+    elif isinstance(node, RefNode):
+        key = (node.name, node.is_property)
+        if key not in visited:
+            visited.add(key)
+            syn = (
+                properties.get(node.name)
+                if node.is_property
+                else (values.get(node.name) or values.get(node.name.strip("<>")))
+            )
+            if syn:
+                out.update(
+                    extract_top_level_primitives(
+                        compile_value_syntax(syn), properties, values, visited
+                    )
+                )
+    return out
+
+
 def infer_python_type_expr(
     syntax: str,
     properties: dict[str, str],
@@ -484,13 +520,14 @@ def infer_python_type_expr(
     """Derive a descriptive Python type annotation string from a Value Definition Syntax."""
     node = compile_value_syntax(syntax)
     kws = extract_top_level_keywords(node, properties, values)
+    prims = extract_top_level_primitives(node, properties, values)
     types: list[str] = []
     if kws:
         lit_items = ", ".join(repr(k) for k in kws[:24])
         types.append(f"Literal[{lit_items}]")
     types.extend(["str", "Keyword"])
 
-    if any(
+    if prims & {"<number>", "<integer>", "<length>", "<angle>", "<percentage>"} or any(
         tok in syntax
         for tok in ("<number", "<integer", "<length", "<angle", "<percentage", "weight")
     ):

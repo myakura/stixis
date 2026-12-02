@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -97,7 +97,7 @@ def current_options(options: SerializationOptions | None = None) -> Serializatio
 
 
 @contextmanager
-def using_options(options: SerializationOptions) -> Iterator[SerializationOptions]:
+def using_options(options: SerializationOptions) -> Generator[SerializationOptions]:
     """Context manager that sets default `SerializationOptions` for AST nodes constructed in the block."""
     token = _ACTIVE_OPTIONS.set(options)
     try:

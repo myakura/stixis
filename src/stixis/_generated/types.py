@@ -24,11 +24,11 @@ _FontFaceDescriptorsHyphen = TypedDict(
         'font-language-override': Literal['normal'] | str | Keyword | None,
         'font-named-instance': Literal['auto'] | str | Keyword | None,
         'font-size': Literal['auto'] | str | Keyword | int | float | Dimension | Percentage | Sequence[Any] | None,
-        'font-stretch': Literal['auto', 'normal', 'ultra-condensed', 'extra-condensed', 'condensed', 'semi-condensed', 'semi-expanded', 'expanded', 'extra-expanded', 'ultra-expanded'] | str | Keyword | Sequence[Any] | None,
+        'font-stretch': Literal['auto', 'normal', 'ultra-condensed', 'extra-condensed', 'condensed', 'semi-condensed', 'semi-expanded', 'expanded', 'extra-expanded', 'ultra-expanded'] | str | Keyword | int | float | Dimension | Percentage | Sequence[Any] | None,
         'font-style': Literal['auto', 'normal', 'italic', 'left', 'right'] | str | Keyword | int | float | Dimension | Percentage | Sequence[Any] | None,
         'font-variation-settings': Literal['normal'] | str | Keyword | int | float | Dimension | Percentage | Sequence[Any] | Mapping[str, Any] | None,
         'font-weight': Literal['auto', 'normal', 'bold'] | str | Keyword | int | float | Dimension | Percentage | Sequence[Any] | None,
-        'font-width': Literal['auto', 'normal', 'ultra-condensed', 'extra-condensed', 'condensed', 'semi-condensed', 'semi-expanded', 'expanded', 'extra-expanded', 'ultra-expanded'] | str | Keyword | Sequence[Any] | None,
+        'font-width': Literal['auto', 'normal', 'ultra-condensed', 'extra-condensed', 'condensed', 'semi-condensed', 'semi-expanded', 'expanded', 'extra-expanded', 'ultra-expanded'] | str | Keyword | int | float | Dimension | Percentage | Sequence[Any] | None,
         'line-gap-override': Literal['normal'] | str | Keyword | int | float | Dimension | Percentage | Sequence[Any] | None,
         'size-adjust': str | Keyword | int | float | Dimension | Percentage | None,
         'subscript-position-override': Literal['normal', 'from-font'] | str | Keyword | int | float | Dimension | Percentage | Sequence[Any] | None,
@@ -52,11 +52,11 @@ class FontFaceDescriptors(_FontFaceDescriptorsHyphen, total=False):
     font_language_override: Literal['normal'] | str | Keyword | None
     font_named_instance: Literal['auto'] | str | Keyword | None
     font_size: Literal['auto'] | str | Keyword | int | float | Dimension | Percentage | Sequence[Any] | None
-    font_stretch: Literal['auto', 'normal', 'ultra-condensed', 'extra-condensed', 'condensed', 'semi-condensed', 'semi-expanded', 'expanded', 'extra-expanded', 'ultra-expanded'] | str | Keyword | Sequence[Any] | None
+    font_stretch: Literal['auto', 'normal', 'ultra-condensed', 'extra-condensed', 'condensed', 'semi-condensed', 'semi-expanded', 'expanded', 'extra-expanded', 'ultra-expanded'] | str | Keyword | int | float | Dimension | Percentage | Sequence[Any] | None
     font_style: Literal['auto', 'normal', 'italic', 'left', 'right'] | str | Keyword | int | float | Dimension | Percentage | Sequence[Any] | None
     font_variation_settings: Literal['normal'] | str | Keyword | int | float | Dimension | Percentage | Sequence[Any] | Mapping[str, Any] | None
     font_weight: Literal['auto', 'normal', 'bold'] | str | Keyword | int | float | Dimension | Percentage | Sequence[Any] | None
-    font_width: Literal['auto', 'normal', 'ultra-condensed', 'extra-condensed', 'condensed', 'semi-condensed', 'semi-expanded', 'expanded', 'extra-expanded', 'ultra-expanded'] | str | Keyword | Sequence[Any] | None
+    font_width: Literal['auto', 'normal', 'ultra-condensed', 'extra-condensed', 'condensed', 'semi-condensed', 'semi-expanded', 'expanded', 'extra-expanded', 'ultra-expanded'] | str | Keyword | int | float | Dimension | Percentage | Sequence[Any] | None
     line_gap_override: Literal['normal'] | str | Keyword | int | float | Dimension | Percentage | Sequence[Any] | None
     size_adjust: str | Keyword | int | float | Dimension | Percentage | None
     src: str | Keyword | Sequence[Any] | FontSrc | Url | LocalFont | None

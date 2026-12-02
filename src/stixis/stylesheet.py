@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from string.templatelib import Interpolation, Template, convert
-from typing import Any, Unpack
+from typing import TYPE_CHECKING, Any, Unpack
 
 from stixis._generated.specs import (
     ATRULE_DESCRIPTORS,
@@ -616,13 +616,24 @@ class StyleRule:
 
     selector: str | Sequence[str]
     declarations: Mapping[str, Any] | Sequence[tuple[str, Any] | RawDeclaration] = ()
-    rules: Sequence[Rule] = ()
+    rules: tuple[Rule, ...] = ()
     comment: str | Template | None = None
     options: SerializationOptions | None = None
     _effective_options: SerializationOptions = field(init=False, repr=False)
     _selector_str: str = field(init=False, repr=False)
     _decl_pairs: tuple[tuple[str, str], ...] = field(init=False, repr=False)
     _comment_str: str | None = field(init=False, repr=False)
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            selector: str | Sequence[str],
+            declarations: Mapping[str, Any] | Sequence[tuple[str, Any] | RawDeclaration] = (),
+            rules: Sequence[Rule | str | Template] = (),
+            comment: str | Template | None = None,
+            options: SerializationOptions | None = None,
+        ) -> None: ...
 
     def __post_init__(self) -> None:
         opts = current_options(self.options)
@@ -719,7 +730,7 @@ class AtRule:
     name: str
     prelude: Any = None
     descriptors: Mapping[str, Any] | Sequence[tuple[str, Any] | RawDeclaration] | None = None
-    rules: Sequence[Rule] = ()
+    rules: tuple[Rule, ...] = ()
     comment: str | Template | None = None
     statement: bool = False
     options: SerializationOptions | None = None
@@ -728,6 +739,21 @@ class AtRule:
     _prelude_str: str = field(init=False, repr=False)
     _decl_pairs: tuple[tuple[str, str], ...] = field(init=False, repr=False)
     _comment_str: str | None = field(init=False, repr=False)
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            name: str,
+            prelude: Any = None,
+            descriptors: Mapping[str, Any]
+            | Sequence[tuple[str, Any] | RawDeclaration]
+            | None = None,
+            rules: Sequence[Rule | str | Template] = (),
+            comment: str | Template | None = None,
+            statement: bool = False,
+            options: SerializationOptions | None = None,
+        ) -> None: ...
 
     def __post_init__(self) -> None:
         opts = current_options(self.options)
@@ -852,7 +878,7 @@ type Rule = StyleRule | AtRule | CommentNode
 
 
 def _validate_child_rules(
-    rules: Sequence[Rule] | Iterable[Rule],
+    rules: Iterable[Rule | str | Template],
     *,
     options: SerializationOptions | None = None,
 ) -> tuple[Rule, ...]:
@@ -891,11 +917,20 @@ def FontFace(
 class StyleSheet:
     """An immutable CSS stylesheet composed of validated `Rule` nodes and an optional header comment."""
 
-    rules: Sequence[Rule]
+    rules: tuple[Rule, ...]
     header_comment: str | Template | None = None
     options: SerializationOptions | None = None
     _effective_options: SerializationOptions = field(init=False, repr=False)
     _header_str: str | None = field(init=False, repr=False)
+
+    if TYPE_CHECKING:
+
+        def __init__(
+            self,
+            rules: Sequence[Rule | str | Template],
+            header_comment: str | Template | None = None,
+            options: SerializationOptions | None = None,
+        ) -> None: ...
 
     def __post_init__(self) -> None:
         opts = current_options(self.options)
@@ -947,7 +982,7 @@ class StyleSheet:
 
 
 def dumps(
-    node_or_nodes: Rule | StyleSheet | Iterable[Rule],
+    node_or_nodes: Rule | StyleSheet | Iterable[Rule | str | Template],
     *,
     minify: bool = False,
     options: SerializationOptions | None = None,
