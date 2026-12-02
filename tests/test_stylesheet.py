@@ -192,11 +192,13 @@ def test_stylerule_format_minify_visits_nested_rules_once(
 
 
 def test_ast_nodes_copy_mutable_containers_and_are_hashable() -> None:
+    feat: dict[str, Any] = {"liga": True, "dlig": False}
+    var: dict[str, Any] = {"wght": 700}
     d: dict[str, object] = {
         "color": "red",
         "font_family": ["Inter", generic("sans-serif")],
-        "font_feature_settings": {"liga": True, "dlig": False},
-        "font_variation_settings": {"wght": 700},
+        "font_feature_settings": feat,
+        "font_variation_settings": var,
     }
     sels = ["a", "button"]
     child_list = [StyleRule("&:hover", {"color": "blue"})]
@@ -205,10 +207,8 @@ def test_ast_nodes_copy_mutable_containers_and_are_hashable() -> None:
     d["color"] = "bogus"
     assert isinstance(d["font_family"], list)
     d["font_family"].append("bad")
-    assert isinstance(d["font_feature_settings"], dict)
-    d["font_feature_settings"]["liga"] = "bogus"
-    assert isinstance(d["font_variation_settings"], dict)
-    d["font_variation_settings"]["wght"] = "bogus"
+    feat["liga"] = "bogus"
+    var["wght"] = "bogus"
     sels.append(";;bad")
     child_list.clear()
 
@@ -372,6 +372,6 @@ def test_query_features_excluded_from_block_descriptors_and_options_propagated()
     with pytest.raises(StixisValidationError):
         StyleRule(":root", {"--t": t"{Url('b.woff2')}"})
     with pytest.raises(StixisValidationError):
-        StyleRule(t"a[data-u={Url('a.woff2')}]", {"color": "red"})
+        StyleRule(t"a[data-u={Url('a.woff2')}]", {"color": "red"})  # ty: ignore[invalid-argument-type]
     with pytest.raises(StixisValidationError):
-        FontFace(font_family="Inter", src=t"{LocalFont('Inter')}")
+        FontFace(font_family="Inter", src=t"{LocalFont('Inter')}")  # ty: ignore[invalid-argument-type]
