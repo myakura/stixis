@@ -630,7 +630,7 @@ class StyleRule:
             self,
             selector: str | Sequence[str],
             declarations: Mapping[str, Any] | Sequence[tuple[str, Any] | RawDeclaration] = (),
-            rules: Sequence[Rule | str | Template] = (),
+            rules: Sequence[Rule | Template] = (),
             comment: str | Template | None = None,
             options: SerializationOptions | None = None,
         ) -> None: ...
@@ -749,7 +749,7 @@ class AtRule:
             descriptors: Mapping[str, Any]
             | Sequence[tuple[str, Any] | RawDeclaration]
             | None = None,
-            rules: Sequence[Rule | str | Template] = (),
+            rules: Sequence[Rule | Template] = (),
             comment: str | Template | None = None,
             statement: bool = False,
             options: SerializationOptions | None = None,
@@ -927,7 +927,7 @@ class StyleSheet:
 
         def __init__(
             self,
-            rules: Sequence[Rule | str | Template],
+            rules: Sequence[Rule | Template],
             header_comment: str | Template | None = None,
             options: SerializationOptions | None = None,
         ) -> None: ...
@@ -982,7 +982,7 @@ class StyleSheet:
 
 
 def dumps(
-    node_or_nodes: Rule | StyleSheet | Iterable[Rule | str | Template],
+    node_or_nodes: Rule | StyleSheet | Iterable[Rule | Template],
     *,
     minify: bool = False,
     options: SerializationOptions | None = None,
