@@ -215,36 +215,6 @@ def _validate_and_render_comment(
     raise StixisValidationError("comment", "str | Template", comment)
 
 
-class _FrozenMapping(Mapping[Any, Any]):
-    """Immutable, hashable `Mapping` wrapper around a tuple of `(key, value)` pairs."""
-
-    __slots__ = ("_dict", "_pairs")
-
-    def __init__(self, pairs: tuple[tuple[Any, Any], ...]) -> None:
-        self._pairs = pairs
-        self._dict = dict(pairs)
-
-    def __getitem__(self, key: Any) -> Any:
-        return self._dict[key]
-
-    def __iter__(self) -> Any:
-        return iter(self._dict)
-
-    def __len__(self) -> int:
-        return len(self._dict)
-
-    def __hash__(self) -> int:
-        return hash(frozenset(self._pairs))
-
-    def __eq__(self, other: object) -> bool:
-        if isinstance(other, Mapping):
-            return self._dict == dict(other)
-        return NotImplemented
-
-    def __repr__(self) -> str:
-        return repr(self._dict)
-
-
 class _FrozenList(Sequence[Any]):
     """Immutable, hashable `Sequence` (not a `tuple`) preserving list vs tuple disambiguation."""
 
@@ -299,10 +269,8 @@ def _freeze_value(val: Any) -> Any:
             else:
                 frozen_parts.append(item)
         return Template(*frozen_parts)
-    if isinstance(val, _FrozenMapping):
-        return val
     if isinstance(val, Mapping):
-        return _FrozenMapping(tuple((k, _freeze_value(v)) for k, v in val.items()))
+        return frozendict((k, _freeze_value(v)) for k, v in val.items())
     if isinstance(val, (set, frozenset)):
         return frozenset(_freeze_value(x) for x in val)
     if isinstance(val, tuple):

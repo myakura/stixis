@@ -1,11 +1,11 @@
 ---
 name: stixis
-description: Serialize and validate CSS rules, @font-face descriptors, unicode-range subsets, and PEP 750 Template comments using the Stixis (`stixis`) Python 3.14+ library and CLI. Activate when building CSS stylesheets, webfont subset CSS, or validating CSS values in Python.
+description: Serialize and validate CSS rules, @font-face descriptors, unicode-range subsets, and PEP 750 Template comments using the Stixis (`stixis`) Python 3.15+ library and CLI. Activate when building CSS stylesheets, webfont subset CSS, or validating CSS values in Python.
 ---
 
 # Stixis (`stixis`) consumer guide
 
-Stixis is a CSS serializer and validator for Python 3.14+ with zero runtime dependencies. Frozen AST dataclasses (`StyleRule`, `AtRule`, `StyleSheet`, `CommentNode`, `RawDeclaration`) validate inputs eagerly in `__post_init__` (declarations and preludes against W3C `@webref/css` Value Definition Syntax grammars, `RawDeclaration` against `<declaration-value>`, and `CommentNode` against premature `*/`), and `FontFace` is a typed constructor returning an `AtRule`; invalid inputs raise `StixisValidationError` or `StixisSyntaxError`.
+Stixis is a CSS serializer and validator for Python 3.15+ with zero runtime dependencies. Frozen AST dataclasses (`StyleRule`, `AtRule`, `StyleSheet`, `CommentNode`, `RawDeclaration`) validate inputs eagerly in `__post_init__` (declarations and preludes against W3C `@webref/css` Value Definition Syntax grammars, `RawDeclaration` against `<declaration-value>`, and `CommentNode` against premature `*/`), and `FontFace` is a typed constructor returning an `AtRule`; invalid inputs raise `StixisValidationError` or `StixisSyntaxError`.
 
 Only the top-level `stixis` package is public; submodules such as `stixis._syntax`, `stixis._grammar`, `stixis.values`, `stixis.stylesheet`, and `stixis.api` are internal and not part of the public API.
 
@@ -121,7 +121,7 @@ When filing a GitHub Issue on `myakura/stixis` from a consumer project:
 1. **Put one concern in each Issue.** Group related edge cases in the same module (such as `urange.py` or `CommentNode` template rendering) into one Issue, and split unrelated changes into separate Issues.
 2. **Use the three-section layout (`What Happens?`, `How to Reproduce?`, `What Should Happen?`).**
    * Name the Stixis function, class, or CLI command and its observed behavior.
-   * Write a self-contained Python 3.14+ snippet using only `stixis` imports.
+   * Write a self-contained Python 3.15+ snippet using only `stixis` imports.
 3. **Run every reproduction snippet before filing.**
    * Execute the snippet with `uv run python -c "..."` or `uv run stixis check ...` and include the actual output or traceback. Do not mix unexecuted guesses from reading source code with verified assertions.
 4. **Add labels when creating the Issue.**

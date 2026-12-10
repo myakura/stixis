@@ -416,3 +416,21 @@ def test_frozen_mapping_equality_and_hashing() -> None:
     order2 = StyleRule("a", {"margin": Px(0), "color": "red"})
     assert order1 != order2
     assert str(order1) != str(order2)
+
+
+def test_frozen_mapping_uses_builtin_frozendict_and_freezes_nested_values() -> None:
+    from stixis.stylesheet import _freeze_value
+
+    rule = StyleRule("a", {"font_feature_settings": {"liga": True, "dlig": False}})
+    assert isinstance(rule.declarations, tuple)
+    assert isinstance(rule.declarations[0], tuple)
+    frozen_mapping = rule.declarations[0][1]
+    assert isinstance(frozen_mapping, frozendict)
+    assert repr(frozen_mapping) == "frozendict({'liga': True, 'dlig': False})"
+
+    inner = [1]
+    frozen_nested = _freeze_value(frozendict({"a": inner}))
+    inner.append(2)
+    assert isinstance(frozen_nested, frozendict)
+    assert list(frozen_nested["a"]) == [1]
+    assert hash(frozen_nested) == hash(frozen_nested)
