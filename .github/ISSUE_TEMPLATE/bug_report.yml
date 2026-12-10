@@ -20,7 +20,7 @@ body:
     id: reproduction
     attributes:
       label: How to Reproduce?
-      description: Provide a self-contained Python 3.14+ snippet or `stixis check` CLI command using only `stixis`. Every `assert` or comment must match actual runtime output.
+      description: Provide a self-contained Python 3.15+ snippet or `stixis check` CLI command using only `stixis`. Every `assert` or comment must match actual runtime output.
       render: python
       placeholder: |
         from stixis import ...

@@ -1,6 +1,6 @@
 # Stixis
 
-Stixis (`stixis`) builds and validates everyday static CSS from Python 3.14+ data with zero runtime dependencies, generating grammar tables from W3C `@webref/css` and browser-support counts from `@mdn/browser-compat-data`.
+Stixis (`stixis`) builds and validates everyday static CSS from Python 3.15+ data with zero runtime dependencies, generating grammar tables from W3C `@webref/css` and browser-support counts from `@mdn/browser-compat-data`.
 
 ## Commands
 
@@ -26,7 +26,7 @@ Apply `Scope and principles` in [README.md](README.md) when triaging issues, sco
 
 ## Project invariants
 
-* Keep `src/stixis/` on the Python 3.14+ standard library with zero runtime dependencies, and guard top-level execution with `if __name__ == "__main__":` in runnable `README.md` snippets.
+* Keep `src/stixis/` on the Python 3.15+ standard library with zero runtime dependencies, and guard top-level execution with `if __name__ == "__main__":` in runnable `README.md` snippets.
 * Never edit `src/stixis/_generated/` or `tests/_generated/` by hand; declare grammar overrides, prose aliases, and `[support]` rules (`min_engines=2` default across Blink, Gecko, WebKit) in `codegen/spec_patches.toml` and rerun the generators.
 * Validate frozen AST and value dataclasses (`src/stixis/stylesheet.py`, `src/stixis/values.py`) eagerly on construction, raising `StixisError` subclasses (`ValueError` on `SerializationOptions`).
 * `compact_urange` bridges `<urange>` gaps only when no code point in `forbidden_sorted` lies inside the gap, preventing glyph shadowing across `@font-face` slices.

@@ -1,6 +1,6 @@
 # Stixis
 
-Stixis (`stixis`) builds and validates everyday static CSS from Python 3.14+ data with zero runtime dependencies. Pass computed numbers, units, sequences, URLs, or font metadata from build scripts or asset pipelines to author stylesheets (`StyleSheet`, `StyleRule`, `AtRule`, `FontFace`), custom properties, and `@font-face` / `unicode-range` subsets, or validate external CSS value strings against grammars generated from W3C `@webref/css` and browser-support counts from `@mdn/browser-compat-data`.
+Stixis (`stixis`) builds and validates everyday static CSS from Python 3.15+ data with zero runtime dependencies. Pass computed numbers, units, sequences, URLs, or font metadata from build scripts or asset pipelines to author stylesheets (`StyleSheet`, `StyleRule`, `AtRule`, `FontFace`), custom properties, and `@font-face` / `unicode-range` subsets, or validate external CSS value strings against grammars generated from W3C `@webref/css` and browser-support counts from `@mdn/browser-compat-data`.
 
 ## Scope and principles
 
