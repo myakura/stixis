@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import Any, cast, get_args
 
 import pytest
 
@@ -10,6 +10,7 @@ from stixis import (
     Deg,
     FontFace,
     FontSrc,
+    FontTechKeyword,
     GenericFamily,
     Keyword,
     LocalFont,
@@ -182,6 +183,37 @@ def test_cleome_and_cssom_serialization_options_presets() -> None:
 
     cssom_css = dumps(ff, options=SerializationOptions.cssom())
     assert "font-family: Noto Sans JP;" in cssom_css
+
+
+def test_font_tech_rejects_removed_avar2() -> None:
+    assert "avar2" not in get_args(FontTechKeyword.__value__)
+    assert "variations-avarv2" in get_args(FontTechKeyword.__value__)
+
+    assert (
+        canonicalize("src", 'url("foo.ttf") tech(variations-avarv2)', at_rule="@font-face")
+        == 'url("foo.ttf") tech(variations-avarv2)'
+    )
+    assert (
+        'src: url("foo.ttf") tech(variations-avarv2);'
+        in FontFace(
+            font_family="Inter", src=[FontSrc(url="foo.ttf", tech="variations-avarv2")]
+        ).format()
+    )
+
+    with pytest.raises(StixisValidationError):
+        FontFace(font_family="Inter", src=[FontSrc(url="foo.ttf", tech="avar2")])
+    with pytest.raises(StixisValidationError):
+        FontFace(font_family="Inter", src='url("foo.ttf") tech(avar2)')
+    with pytest.raises(StixisValidationError):
+        serialize_value("src", 'url("foo.ttf") tech(avar2)', at_rule="@font-face")
+    with pytest.raises(StixisValidationError):
+        serialize_value("<font-tech>", "avar2")
+    with pytest.raises(StixisValidationError):
+        serialize_value("<supports-font-tech-fn>", "font-tech(avar2)")
+    with pytest.raises(StixisValidationError):
+        canonicalize("src", 'url("foo.ttf") tech(avar2)', at_rule="@font-face")
+    with pytest.raises(StixisValidationError):
+        canonicalize("<font-tech>", "avar2")
 
 
 def test_opentype_feature_and_variation_settings() -> None:

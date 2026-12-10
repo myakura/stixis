@@ -11,7 +11,7 @@ from stixis.values import Dimension, Keyword, LocalFont, Percentage, Url
 type FontDisplayKeyword = Literal['auto', 'block', 'swap', 'fallback', 'optional']
 type FontWidthKeyword = Literal['normal', 'ultra-condensed', 'extra-condensed', 'condensed', 'semi-condensed', 'semi-expanded', 'expanded', 'extra-expanded', 'ultra-expanded']
 type FontFormatKeyword = Literal['collection', 'embedded-opentype', 'opentype', 'svg', 'truetype', 'woff', 'woff2']
-type FontTechKeyword = Literal['features-opentype', 'features-aat', 'features-graphite', 'avar2', 'variations-avarv2', 'color-colrv0', 'color-colrv1', 'color-svg', 'color-sbix', 'color-cbdt', 'variations', 'palettes', 'incremental']
+type FontTechKeyword = Literal['features-opentype', 'features-aat', 'features-graphite', 'variations-avarv2', 'color-colrv0', 'color-colrv1', 'color-svg', 'color-sbix', 'color-cbdt', 'variations', 'palettes', 'incremental']
 
 _FontFaceDescriptorsHyphen = TypedDict(
     "_FontFaceDescriptorsHyphen",
