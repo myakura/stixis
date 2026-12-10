@@ -282,8 +282,8 @@ def test_gen_wpt_tests_preserves_partial_files_math_var_and_tracks_xfails_and_sk
         prop == "width" and raw == "calc(1 / 2px)" and reason
         for prop, raw, reason in suite.xfail_invalid
     )
-    assert suite.skipped_counts["disabled_min_engines"] == 1
-    assert suite.skipped_counts["unknown_property"] == 1
+    assert suite.skipped_counts.disabled_min_engines == 1
+    assert suite.skipped_counts.unknown_property == 1
 
     assert any(
         "calc(" in raw or "var(" in raw
@@ -319,14 +319,14 @@ def test_check_upstream_shares_wpt_extraction_and_expected_files_with_gen_wpt_te
             invalid=[],
             xfail_valid=[],
             xfail_invalid=[],
-            skipped_counts={"disabled_min_engines": 0, "unknown_property": 0},
+            skipped_counts=gen_wpt_tests.SkippedPropertyCounts(),
         ),
         broad_css=gen_wpt_tests.PropertySuiteExtraction(
             valid=[],
             invalid=[],
             xfail_valid=[],
             xfail_invalid=[],
-            skipped_counts={"disabled_min_engines": 0, "unknown_property": 0},
+            skipped_counts=gen_wpt_tests.SkippedPropertyCounts(),
         ),
     )
     expected_map = gen_wpt_tests.build_expected_wpt_test_files(fake_suites)
@@ -442,14 +442,14 @@ def test_gen_specs_and_gen_wpt_tests_prefer_upstream_snapshot_and_honor_explicit
             invalid=[],
             xfail_valid=[],
             xfail_invalid=[],
-            skipped_counts={"disabled_min_engines": 0, "unknown_property": 0},
+            skipped_counts=gen_wpt_tests.SkippedPropertyCounts(),
         ),
         broad_css=gen_wpt_tests.PropertySuiteExtraction(
             valid=[],
             invalid=[],
             xfail_valid=[],
             xfail_invalid=[],
-            skipped_counts={"disabled_min_engines": 0, "unknown_property": 0},
+            skipped_counts=gen_wpt_tests.SkippedPropertyCounts(),
         ),
     )
     monkeypatch.setattr(
@@ -594,9 +594,9 @@ def test_load_and_merge_specs_excludes_discrete_and_range_query_features_from_de
     )
 
     _units, _props, vals, atrules, _channels = gen_specs.load_and_merge_specs(tmp_path, {})
-    assert atrules["@media"]["descriptors"] == {}
+    assert atrules["@media"].descriptors == {}
     assert vals["<mq-boolean>"] == "<integer [0,1]>"
-    assert atrules["@font-face"]["descriptors"] == {
+    assert atrules["@font-face"].descriptors == {
         "font-display": "auto | block | swap | fallback | optional"
     }
 

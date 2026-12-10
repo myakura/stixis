@@ -7,6 +7,7 @@ import re
 import sys
 import tomllib
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -207,6 +208,14 @@ def _merge_new_values(existing: str, new_values: str) -> str:
     return " | ".join(existing_parts)
 
 
+@dataclass(frozen=True, slots=True)
+class AtRuleSpec:
+    """Parsed specification for a CSS `@at-rule` (`prelude` syntax and `descriptors`)."""
+
+    prelude: str | None = None
+    descriptors: frozendict[str, str] = frozendict()
+
+
 def load_and_merge_specs(
     webref_dir: Path,
     patches: dict[str, Any],
@@ -214,7 +223,7 @@ def load_and_merge_specs(
     dict[str, set[str]],
     dict[str, str],
     dict[str, str],
-    dict[str, dict[str, Any]],
+    dict[str, AtRuleSpec],
     dict[str, set[str]],
 ]:
     if not webref_dir.is_dir():
@@ -258,7 +267,8 @@ def load_and_merge_specs(
     values: dict[str, str] = {}
     value_owners: dict[str, str] = {}
     value_new_values: dict[str, list[tuple[str, str]]] = {}
-    atrules: dict[str, dict[str, Any]] = {}
+    atrule_preludes: dict[str, str | None] = {}
+    atrule_descriptors: dict[str, dict[str, str]] = {}
     descriptor_owners: dict[tuple[str, str], str] = {}
     relative_color_channels: dict[str, set[str]] = {}
     channel_owners: dict[str, str] = {}
@@ -338,13 +348,8 @@ def load_and_merge_specs(
 
         for a in data.get("atrules", []):
             aname = a["name"]
-            entry = atrules.setdefault(
-                aname,
-                {
-                    "prelude": None,
-                    "descriptors": {},
-                },
-            )
+            atrule_preludes.setdefault(aname, None)
+            descs = atrule_descriptors.setdefault(aname, {})
             for d in a.get("descriptors", []):
                 _collect_nested_types(
                     d.get("values", []),
@@ -359,14 +364,14 @@ def load_and_merge_specs(
                 dkey = (aname, dname)
                 if d.get("value"):
                     if _can_overwrite(descriptor_owners.get(dkey), spec_name):
-                        entry["descriptors"][dname] = d["value"]
+                        descs[dname] = d["value"]
                         descriptor_owners[dkey] = spec_name
                 elif (
                     d.get("newValues")
-                    and dname in entry["descriptors"]
+                    and dname in descs
                     and _can_overwrite(descriptor_owners.get(dkey), spec_name)
                 ):
-                    entry["descriptors"][dname] += " | " + d["newValues"]
+                    descs[dname] += " | " + d["newValues"]
             _collect_nested_types(
                 a.get("values", []),
                 values,
@@ -398,23 +403,26 @@ def load_and_merge_specs(
         properties[pname] = psyn
 
     for aname, prelude_syn in patches.get("atrule_preludes", {}).items():
-        entry = atrules.setdefault(
-            aname,
-            {"prelude": None, "descriptors": {}},
-        )
-        entry["prelude"] = prelude_syn
+        atrule_preludes[aname] = prelude_syn
+        atrule_descriptors.setdefault(aname, {})
 
     for aname, desc_map in patches.get("atrule_descriptors", {}).items():
-        entry = atrules.setdefault(
-            aname,
-            {"prelude": None, "descriptors": {}},
-        )
+        atrule_preludes.setdefault(aname, None)
+        descs = atrule_descriptors.setdefault(aname, {})
         for dname, dsyn in desc_map.items():
-            entry["descriptors"][dname] = dsyn
+            descs[dname] = dsyn
 
     for fn_name, ch_list in patches.get("relative_color_channels", {}).items():
         clean_fn = fn_name[:-2].lower() if fn_name.endswith("()") else fn_name.lower()
         relative_color_channels[clean_fn] = {str(ch).lower() for ch in ch_list}
+
+    atrules: dict[str, AtRuleSpec] = {
+        aname: AtRuleSpec(
+            prelude=atrule_preludes.get(aname),
+            descriptors=frozendict(atrule_descriptors.get(aname, {})),
+        )
+        for aname in sorted(set(atrule_preludes) | set(atrule_descriptors))
+    }
 
     return units_by_type, properties, values, atrules, relative_color_channels
 
@@ -640,7 +648,7 @@ def format_units_py(units_by_type: dict[str, set[str]]) -> str:
 def format_specs_py(
     properties: dict[str, str],
     values: dict[str, str],
-    atrules: dict[str, dict[str, Any]],
+    atrules: Mapping[str, AtRuleSpec],
     engine_counts: dict[str, int] | None = None,
     support_cfg: dict[str, Any] | None = None,
     relative_color_channels: dict[str, set[str]] | None = None,
@@ -709,7 +717,7 @@ def format_specs_py(
         ]
     )
     for k in sorted(atrules):
-        lines.append(f"    {k!r}: {atrules[k]['prelude']!r},")
+        lines.append(f"    {k!r}: {atrules[k].prelude!r},")
     lines.extend(
         [
             "})",
@@ -718,7 +726,7 @@ def format_specs_py(
         ]
     )
     for k in sorted(atrules):
-        descs = atrules[k]["descriptors"]
+        descs = atrules[k].descriptors
         lines.append(f"    {k!r}: frozendict({{")
         for dk in sorted(descs):
             lines.append(f"        {dk!r}: {descs[dk]!r},")
@@ -730,7 +738,7 @@ def format_specs_py(
 def format_types_py(
     properties: dict[str, str],
     values: dict[str, str],
-    atrules: dict[str, dict[str, Any]],
+    atrules: Mapping[str, AtRuleSpec],
 ) -> str:
     lines = [
         '"""Auto-generated `TypedDict` and `Literal` type definitions for `@font-face` and CSS properties."""',
@@ -743,7 +751,8 @@ def format_types_py(
         "",
     ]
 
-    font_face_descs = atrules.get("@font-face", {}).get("descriptors", {})
+    font_face_spec = atrules.get("@font-face")
+    font_face_descs = font_face_spec.descriptors if font_face_spec is not None else frozendict()
 
     for alias_name, target_syn in [
         (
@@ -926,7 +935,7 @@ def main(argv: list[str] | None = None) -> int:
     all_descs = [
         (aname, dname, dsyn)
         for aname, ainfo in atrules.items()
-        for dname, dsyn in ainfo["descriptors"].items()
+        for dname, dsyn in ainfo.descriptors.items()
     ]
     resolvable_descs = sum(
         1

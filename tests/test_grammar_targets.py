@@ -307,13 +307,11 @@ def test_bcd_shipping_unprefixed_filter_and_support_promotion(tmp_path: Path) ->
     assert any("`hanging-punctuation`: 1 -> 2 engines" in s for s in report.support_changes)
     assert report.wpt_files_changed
     assert (
-        0
-        < report.wpt_counts_new["css_properties_cases"]
-        < report.wpt_counts_old["css_properties_cases"]
+        0 < report.wpt_counts_new.css_properties_cases < report.wpt_counts_old.css_properties_cases
     )
     assert (
-        report.wpt_counts_new["css_properties_skipped_disabled"]
-        > report.wpt_counts_old["css_properties_skipped_disabled"]
+        report.wpt_counts_new.css_properties_skipped_disabled
+        > report.wpt_counts_old.css_properties_skipped_disabled
     )
 
     fonts_suite_3 = gen_wpt_tests.extract_css_fonts_property_suite(
