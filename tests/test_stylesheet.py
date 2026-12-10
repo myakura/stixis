@@ -375,3 +375,44 @@ def test_query_features_excluded_from_block_descriptors_and_options_propagated()
         StyleRule(t"a[data-u={Url('a.woff2')}]", {"color": "red"})  # ty: ignore[invalid-argument-type]
     with pytest.raises(StixisValidationError):
         FontFace(font_family="Inter", src=t"{LocalFont('Inter')}")  # ty: ignore[invalid-argument-type]
+
+
+def test_frozen_mapping_equality_and_hashing() -> None:
+    from collections import ChainMap, UserDict
+    from types import MappingProxyType
+
+    r1 = StyleRule("a", {"font_feature_settings": {"liga": True, "dlig": False}})
+    r2 = StyleRule("a", {"font_feature_settings": {"dlig": False, "liga": True}})
+
+    assert isinstance(r1.declarations, tuple)
+    assert isinstance(r2.declarations, tuple)
+    assert isinstance(r1.declarations[0], tuple)
+    assert isinstance(r2.declarations[0], tuple)
+
+    m1 = r1.declarations[0][1]
+    m2 = r2.declarations[0][1]
+    plain = {"liga": True, "dlig": False}
+
+    assert m1 == plain
+    assert plain == m1
+    assert m2 == plain
+    assert plain == m2
+    assert m1 == m2
+    assert hash(m1) == hash(m2)
+
+    for other in (UserDict(plain), ChainMap(plain), MappingProxyType(plain)):
+        assert m1 == other
+        assert other == m1
+        assert m2 == other
+        assert other == m2
+
+    assert m1 != {"liga": False, "dlig": False}
+    assert m1 != [("liga", True), ("dlig", False)]
+
+    assert r1 != r2
+    assert str(r1) != str(r2)
+
+    order1 = StyleRule("a", {"color": "red", "margin": Px(0)})
+    order2 = StyleRule("a", {"margin": Px(0), "color": "red"})
+    assert order1 != order2
+    assert str(order1) != str(order2)

@@ -234,11 +234,9 @@ class _FrozenMapping(Mapping[Any, Any]):
         return len(self._dict)
 
     def __hash__(self) -> int:
-        return hash(self._pairs)
+        return hash(frozenset(self._pairs))
 
     def __eq__(self, other: object) -> bool:
-        if isinstance(other, _FrozenMapping):
-            return self._pairs == other._pairs
         if isinstance(other, Mapping):
             return self._dict == dict(other)
         return NotImplemented
