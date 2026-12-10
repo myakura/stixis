@@ -56,11 +56,13 @@ CALC_VALUE_FUNCTIONS: frozenset[str] = frozenset(
 )
 CALC_KEYWORDS: frozenset[str] = frozenset({"e", "pi", "infinity", "-infinity", "nan"})
 ROUNDING_STRATEGY_KEYWORDS: frozenset[str] = frozenset({"nearest", "up", "down", "to-zero"})
-ALL_LOWER_TO_CANONICAL_UNIT: dict[str, str] = {
-    u_low: u_canon
-    for unit_map in LOWER_TO_CANONICAL_UNIT.values()
-    for u_low, u_canon in unit_map.items()
-}
+ALL_LOWER_TO_CANONICAL_UNIT: frozendict[str, str] = frozendict(
+    {
+        u_low: u_canon
+        for unit_map in LOWER_TO_CANONICAL_UNIT.values()
+        for u_low, u_canon in unit_map.items()
+    }
+)
 
 
 def _consume_balanced_group(

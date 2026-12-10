@@ -9,7 +9,7 @@ FLEX_UNITS: frozenset[str] = frozenset({'fr'})
 DECIBEL_UNITS: frozenset[str] = frozenset({'dB'})
 SEMITONES_UNITS: frozenset[str] = frozenset({'st'})
 
-UNITS_BY_TYPE: dict[str, frozenset[str]] = {
+UNITS_BY_TYPE: frozendict[str, frozenset[str]] = frozendict({
     '<length>': LENGTH_UNITS,
     '<angle>': ANGLE_UNITS,
     '<time>': TIME_UNITS,
@@ -18,9 +18,9 @@ UNITS_BY_TYPE: dict[str, frozenset[str]] = {
     '<flex>': FLEX_UNITS,
     '<decibel>': DECIBEL_UNITS,
     '<semitones>': SEMITONES_UNITS,
-}
+})
 
-LOWER_TO_CANONICAL_UNIT: dict[str, dict[str, str]] = {
-    type_name: {u.lower(): u for u in units}
+LOWER_TO_CANONICAL_UNIT: frozendict[str, frozendict[str, str]] = frozendict({
+    type_name: frozendict({u.lower(): u for u in units})
     for type_name, units in UNITS_BY_TYPE.items()
-}
+})

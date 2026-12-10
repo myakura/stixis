@@ -485,9 +485,9 @@ def analyze_upstream(
         != gen_specs.format_types_py(properties, values, atrules)
     )
 
-    saved_counts = getattr(current_specs, "PROPERTY_ENGINE_COUNTS", {})
+    saved_counts = getattr(current_specs, "PROPERTY_ENGINE_COUNTS", frozendict())
     try:
-        current_specs.PROPERTY_ENGINE_COUNTS = engine_counts
+        current_specs.PROPERTY_ENGINE_COUNTS = frozendict(engine_counts)
         wpt_counts_new, wpt_failures, wpt_changed = _check_wpt_cases(
             wpt_dir, min_engines=min_engines
         )

@@ -15,9 +15,9 @@ from stixis._syntax.tokenizer import tokenize_css
 from stixis.errors import StixisSyntaxError, StixisValidationError
 from stixis.options import DEFAULT_OPTIONS, SerializationOptions
 
-_LOWER_VALUE_SYNTAX_KEYS: dict[str, tuple[str, str]] = {
-    k.lower(): (k, v) for k, v in VALUE_SYNTAXES.items() if k.startswith("<") and k.endswith(">")
-}
+_LOWER_VALUE_SYNTAX_KEYS: frozendict[str, tuple[str, str]] = frozendict(
+    {k.lower(): (k, v) for k, v in VALUE_SYNTAXES.items() if k.startswith("<") and k.endswith(">")}
+)
 
 
 @lru_cache(maxsize=4096)

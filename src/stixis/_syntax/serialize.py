@@ -1,7 +1,7 @@
 """W3C CSSOM primitive and token-sequence serialization (`cssom-1` §2.1 & §6.7.2)."""
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from decimal import ROUND_HALF_UP, Context, Decimal
 from typing import Any
 
@@ -346,7 +346,7 @@ def serialize_percentage(
 def canonicalize_unit(
     unit: str,
     allowed_units: frozenset[str],
-    lower_to_canonical: dict[str, str],
+    lower_to_canonical: Mapping[str, str],
     target: str,
     expected_syntax: str,
     raw_value: Any,
@@ -364,7 +364,7 @@ def serialize_dimension(
     value: Any,
     *,
     allowed_units: frozenset[str],
-    lower_to_canonical: dict[str, str],
+    lower_to_canonical: Mapping[str, str],
     allow_unitless_zero: bool = False,
     min_val: float | None = None,
     max_val: float | None = None,
