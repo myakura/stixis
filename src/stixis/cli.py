@@ -6,12 +6,12 @@ import sys
 from collections.abc import Sequence
 from typing import Any, NoReturn
 
+from stixis._generated import specs as _specs
 from stixis._generated.specs import (
     ALWAYS_ALLOWED_PROPERTIES,
     ATRULE_DESCRIPTORS,
     ATRULE_PRELUDE_SYNTAXES,
     DEFAULT_MIN_ENGINES,
-    PROPERTY_ENGINE_COUNTS,
     PROPERTY_SYNTAXES,
 )
 from stixis._grammar.targets import normalize_identifier_key, resolve_target_syntax
@@ -146,7 +146,7 @@ def _inspect_target(raw_target: str, *, at_rule: str | None = None) -> dict[str,
         }
 
     if norm_name in PROPERTY_SYNTAXES:
-        eng = PROPERTY_ENGINE_COUNTS.get(norm_name, 0)
+        eng = _specs.PROPERTY_ENGINE_COUNTS.get(norm_name, 0)
         also_in_at_rules = sorted(
             at_name for at_name, descs in ATRULE_DESCRIPTORS.items() if norm_name in descs
         )

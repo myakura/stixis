@@ -305,6 +305,16 @@ def test_bcd_shipping_unprefixed_filter_and_support_promotion(tmp_path: Path) ->
     )
     assert report.has_changes
     assert any("`hanging-punctuation`: 1 -> 2 engines" in s for s in report.support_changes)
+    assert report.wpt_files_changed
+    assert (
+        0
+        < report.wpt_counts_new["css_properties_cases"]
+        < report.wpt_counts_old["css_properties_cases"]
+    )
+    assert (
+        report.wpt_counts_new["css_properties_skipped_disabled"]
+        > report.wpt_counts_old["css_properties_skipped_disabled"]
+    )
 
     fonts_suite_3 = gen_wpt_tests.extract_css_fonts_property_suite(
         gen_wpt_tests.DEFAULT_WPT_CSS_DIR, min_engines=3
@@ -315,10 +325,10 @@ def test_bcd_shipping_unprefixed_filter_and_support_promotion(tmp_path: Path) ->
 def test_is_property_enabled_defaults_missing_engine_count_to_zero_and_docs_describe_bcd(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import stixis._grammar.targets as targets_mod
+    from stixis._generated import specs as specs_mod
     from stixis._grammar.targets import is_property_enabled
 
-    monkeypatch.setattr(targets_mod, "PROPERTY_ENGINE_COUNTS", {})
+    monkeypatch.setattr(specs_mod, "PROPERTY_ENGINE_COUNTS", frozendict())
     assert not is_property_enabled("width", SerializationOptions(min_engines=1))
     with pytest.raises(StixisValidationError, match=r"0 engine\(s\)"):
         canonicalize("width", "10px", options=SerializationOptions(min_engines=1))
@@ -330,6 +340,51 @@ def test_is_property_enabled_defaults_missing_engine_count_to_zero_and_docs_desc
     assert "min_engines" in readme_text
     assert "partial_implementation" in skill_text
     assert "min_engines" in skill_text
+
+
+def test_swapping_specs_property_engine_counts_updates_runtime_and_cli(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from stixis._generated import specs as specs_mod
+    from stixis._grammar.targets import is_property_enabled
+
+    opts = SerializationOptions(min_engines=2)
+    assert is_property_enabled("width", opts)
+    assert not is_property_enabled("block-step-size", opts)
+
+    swapped = frozendict(
+        {
+            **specs_mod.PROPERTY_ENGINE_COUNTS,
+            "width": 0,
+            "block-step-size": 3,
+        }
+    )
+    monkeypatch.setattr(specs_mod, "PROPERTY_ENGINE_COUNTS", swapped)
+
+    assert not is_property_enabled("width", opts)
+    with pytest.raises(StixisValidationError, match=r"0 engine\(s\)"):
+        canonicalize("width", "10px", options=opts)
+    with pytest.raises(StixisValidationError, match=r"0 engine\(s\)"):
+        StyleRule("div", {"width": "10px"}, options=opts)
+
+    assert is_property_enabled("block-step-size", opts)
+    assert canonicalize("block-step-size", "10px", options=opts) == "10px"
+    assert "block-step-size: 10px;" in str(
+        StyleRule("div", {"block_step_size": "10px"}, options=opts)
+    )
+
+    rc_width = cli_main(["inspect", "width", "--json"])
+    width_info = json.loads(capsys.readouterr().out)
+    assert rc_width == EXIT_OK
+    assert width_info["engines"] == 0
+    assert width_info["enabled_by_default"] is False
+
+    rc_block = cli_main(["inspect", "block-step-size", "--json"])
+    block_info = json.loads(capsys.readouterr().out)
+    assert rc_block == EXIT_OK
+    assert block_info["engines"] == 3
+    assert block_info["enabled_by_default"] is True
 
 
 def test_tokenize_vds_preserves_nested_parameterized_nonterminals() -> None:

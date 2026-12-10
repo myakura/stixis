@@ -2,10 +2,10 @@
 
 from functools import lru_cache
 
+from stixis._generated import specs as _specs
 from stixis._generated.specs import (
     ALWAYS_ALLOWED_PROPERTIES,
     ATRULE_DESCRIPTORS,
-    PROPERTY_ENGINE_COUNTS,
     PROPERTY_SYNTAXES,
     VALUE_SYNTAXES,
 )
@@ -86,7 +86,7 @@ def is_property_enabled(prop: str, options: SerializationOptions = DEFAULT_OPTIO
         return True
     if prop in ALWAYS_ALLOWED_PROPERTIES or prop in options.extra_properties:
         return True
-    return PROPERTY_ENGINE_COUNTS.get(prop, 0) >= options.min_engines
+    return _specs.PROPERTY_ENGINE_COUNTS.get(prop, 0) >= options.min_engines
 
 
 def resolve_type_syntax(type_name: str) -> tuple[str, str] | None:
@@ -159,7 +159,7 @@ def resolve_target_syntax(
     syn = PROPERTY_SYNTAXES.get(norm_prop)
     if syn is not None:
         if not is_property_enabled(norm_prop, options):
-            eng = PROPERTY_ENGINE_COUNTS.get(norm_prop, 0)
+            eng = _specs.PROPERTY_ENGINE_COUNTS.get(norm_prop, 0)
             raise StixisValidationError(
                 norm_prop,
                 f"CSS property with >= {options.min_engines} browser engines (got {eng})",
