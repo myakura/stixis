@@ -1941,9 +1941,29 @@ def evaluate_serialize_value(
         return serialize_metric_override(value, allow_from_font=False, min_val=0.0, target=target)
 
     if is_font_face and target in ("superscript-size-override", "subscript-size-override"):
+        if isinstance(value, str):
+            return evaluate_canonicalize(
+                target,
+                syntax,
+                node,
+                value,
+                specs_lookup=specs_lookup,
+                at_rule=at_rule,
+                options=options,
+            )
         return serialize_metric_override(value, allow_from_font=True, min_val=0.0, target=target)
 
     if is_font_face and target in ("superscript-position-override", "subscript-position-override"):
+        if isinstance(value, str):
+            return evaluate_canonicalize(
+                target,
+                syntax,
+                node,
+                value,
+                specs_lookup=specs_lookup,
+                at_rule=at_rule,
+                options=options,
+            )
         return serialize_metric_override(value, allow_from_font=True, min_val=None, target=target)
 
     forbidden_idents = _collect_grammar_keywords(node, specs_lookup)

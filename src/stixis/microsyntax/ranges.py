@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-import re
 from collections.abc import Callable, Sequence
 from typing import Any
 
@@ -13,7 +12,8 @@ from stixis._syntax.serialize import (
     serialize_number,
     serialize_percentage,
 )
-from stixis.errors import StixisValidationError
+from stixis._syntax.tokenizer import CssToken, tokenize_css
+from stixis.errors import StixisSyntaxError, StixisValidationError
 from stixis.options import DEFAULT_OPTIONS, SerializationOptions
 from stixis.values import (
     Dimension,
@@ -38,12 +38,17 @@ FONT_WIDTH_KEYWORDS: frozenset[str] = frozenset(
     }
 )
 
-_ANGLE_STR_RE = re.compile(
-    r"^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)(deg|grad|rad|turn)$",
-    re.IGNORECASE,
-)
-_PCT_STR_RE = re.compile(r"^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)%$")
-_NUM_STR_RE = re.compile(r"^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)$")
+
+def _tokenize_value(
+    value: str,
+    *,
+    target: str,
+    expected_syntax: str,
+) -> list[CssToken]:
+    try:
+        return tokenize_css(value)
+    except StixisSyntaxError as exc:
+        raise StixisValidationError(target, expected_syntax, value) from exc
 
 
 def angle_to_deg(val: float, unit: str) -> float:
@@ -69,17 +74,17 @@ def serialize_angle_value(
     expected_syntax: str = "<angle>",
 ) -> tuple[str, float]:
     """Validate and serialize an `<angle>` from `Dimension` or an angle string."""
-    num: float
+    num: int | float
     unit: str
     if isinstance(value, Dimension):
         num = value.value
         unit = value.unit
     elif isinstance(value, str):
-        m = _ANGLE_STR_RE.match(value.strip())
-        if not m:
+        tokens = _tokenize_value(value, target=target, expected_syntax=expected_syntax)
+        if len(tokens) != 1 or tokens[0].kind != "dimension" or tokens[0].num is None:
             raise StixisValidationError(target, expected_syntax, value)
-        num = float(m.group(1))
-        unit = m.group(2).lower()
+        num = tokens[0].num
+        unit = tokens[0].unit.lower()
     else:
         raise StixisValidationError(target, expected_syntax, value)
 
@@ -137,17 +142,19 @@ def _serialize_weight_item(
     if isinstance(item, Keyword):
         item = item.value
     if isinstance(item, str):
-        lower = item.strip().lower()
-        if lower in ("normal", "bold"):
-            return lower
-        if allow_relative and lower in ("bolder", "lighter"):
-            return lower
-        m = _NUM_STR_RE.match(lower)
-        if m:
-            num = float(m.group(1))
-            return serialize_number(
-                num, min_val=1, max_val=1000, target=target, expected_syntax=expected_syntax
-            )
+        tokens = _tokenize_value(item, target=target, expected_syntax=expected_syntax)
+        if len(tokens) == 1:
+            tok = tokens[0]
+            if tok.kind == "ident":
+                lower = tok.value.lower()
+                if lower in ("normal", "bold"):
+                    return lower
+                if allow_relative and lower in ("bolder", "lighter"):
+                    return lower
+            elif tok.kind == "number" and tok.num is not None:
+                return serialize_number(
+                    tok.num, min_val=1, max_val=1000, target=target, expected_syntax=expected_syntax
+                )
         raise StixisValidationError(target, expected_syntax, item)
     return serialize_number(
         item, min_val=1, max_val=1000, target=target, expected_syntax=expected_syntax
@@ -188,15 +195,17 @@ def _serialize_width_item(
     if isinstance(item, Keyword):
         item = item.value
     if isinstance(item, str):
-        lower = item.strip().lower()
-        if lower in FONT_WIDTH_KEYWORDS:
-            return lower
-        m = _PCT_STR_RE.match(lower)
-        if m:
-            num = float(m.group(1))
-            return serialize_percentage(
-                Percentage(num), min_val=0, target=target, expected_syntax=expected_syntax
-            )
+        tokens = _tokenize_value(item, target=target, expected_syntax=expected_syntax)
+        if len(tokens) == 1:
+            tok = tokens[0]
+            if tok.kind == "ident":
+                lower = tok.value.lower()
+                if lower in FONT_WIDTH_KEYWORDS:
+                    return lower
+            elif tok.kind == "percentage" and tok.num is not None:
+                return serialize_percentage(
+                    Percentage(tok.num), min_val=0, target=target, expected_syntax=expected_syntax
+                )
         raise StixisValidationError(target, expected_syntax, item)
     return serialize_percentage(item, min_val=0, target=target, expected_syntax=expected_syntax)
 
@@ -273,16 +282,19 @@ def serialize_font_style(
         value = value.value
 
     if isinstance(value, str):
-        raw = value.strip()
-        lower = raw.lower()
-        if lower in ("normal", "italic", "left", "right", "oblique"):
-            return lower
-        if is_descriptor and lower == "auto":
-            return "auto"
-        if lower.startswith("oblique") and len(lower) > 7 and lower[7].isspace():
-            rest = raw[7:].strip().split()
+        tokens = _tokenize_value(value, target=target, expected_syntax=expected_syntax)
+        if not tokens or tokens[0].kind != "ident":
+            raise StixisValidationError(target, expected_syntax, value)
+        first_kw = tokens[0].value.lower()
+        if len(tokens) == 1:
+            if first_kw in ("normal", "italic", "left", "right", "oblique"):
+                return first_kw
+            if is_descriptor and first_kw == "auto":
+                return "auto"
+            raise StixisValidationError(target, expected_syntax, value)
+        if first_kw == "oblique":
             return _format_oblique_angles(
-                rest,
+                [t.raw for t in tokens[1:]],
                 is_descriptor=is_descriptor,
                 options=options,
                 target=target,
@@ -322,17 +334,22 @@ def _serialize_metric_override_item(
     if isinstance(item, Keyword):
         item = item.value
     if isinstance(item, str):
-        lower = item.strip().lower()
-        if lower == "normal":
-            return "normal"
-        if allow_from_font and lower == "from-font":
-            return "from-font"
-        m = _PCT_STR_RE.match(lower)
-        if m:
-            num = float(m.group(1))
-            return serialize_percentage(
-                Percentage(num), min_val=min_val, target=target, expected_syntax=expected_syntax
-            )
+        tokens = _tokenize_value(item, target=target, expected_syntax=expected_syntax)
+        if len(tokens) == 1:
+            tok = tokens[0]
+            if tok.kind == "ident":
+                lower = tok.value.lower()
+                if lower == "normal":
+                    return "normal"
+                if allow_from_font and lower == "from-font":
+                    return "from-font"
+            elif tok.kind == "percentage" and tok.num is not None:
+                return serialize_percentage(
+                    Percentage(tok.num),
+                    min_val=min_val,
+                    target=target,
+                    expected_syntax=expected_syntax,
+                )
         raise StixisValidationError(target, expected_syntax, item)
     return serialize_percentage(
         item, min_val=min_val, target=target, expected_syntax=expected_syntax

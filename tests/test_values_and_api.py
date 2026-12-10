@@ -426,3 +426,105 @@ def test_removed_tuple_aliases_and_implicit_conversions_rejected() -> None:
     assert serialize_value("font-feature-settings", [("liga", 0)]) == '"liga" 0'
     assert serialize_value("font-feature-settings", ("liga", "dlig")) == '"liga", "dlig"'
     assert serialize_value("font-variation-settings", [("wght", 700)]) == '"wght" 700'
+
+
+def test_font_face_metric_overrides_and_range_tokenization() -> None:
+    from stixis.microsyntax.ranges import serialize_angle_value, serialize_font_style
+
+    for desc in (
+        "superscript-size-override",
+        "subscript-size-override",
+        "superscript-position-override",
+        "subscript-position-override",
+    ):
+        assert serialize_value(desc, "/* c */ 90%", at_rule="@font-face") == "90%"
+        assert serialize_value(desc, "calc(50% + 10%)", at_rule="@font-face") == "calc(60%)"
+        assert (
+            serialize_value(desc, "/* c */ normal /* c */ from-font", at_rule="@font-face")
+            == "normal from-font"
+        )
+        assert (
+            serialize_value(desc, ("/* c */ 90%", "/* c */ from-font"), at_rule="@font-face")
+            == "90% from-font"
+        )
+
+    for pos_desc in ("superscript-position-override", "subscript-position-override"):
+        assert serialize_value(pos_desc, "/* c */ -20%", at_rule="@font-face") == "-20%"
+        assert serialize_value(pos_desc, (Pct(-20), "from-font"), at_rule="@font-face") == (
+            "-20% from-font"
+        )
+
+    for size_desc in ("superscript-size-override", "subscript-size-override"):
+        with pytest.raises(StixisValidationError):
+            serialize_value(size_desc, "-1%", at_rule="@font-face")
+        with pytest.raises(StixisValidationError):
+            serialize_value(size_desc, ("-1%",), at_rule="@font-face")
+
+    assert (
+        serialize_value("font-weight", ("/* c */ 100", "/* c */ 900"), at_rule="@font-face")
+        == "100 900"
+    )
+    assert (
+        serialize_value("font-width", ("/* c */ 75%", "/* c */ 125%"), at_rule="@font-face")
+        == "75% 125%"
+    )
+    assert (
+        serialize_value(
+            "font-style", ("oblique", "/* c */ -10deg", "/* c */ 20deg"), at_rule="@font-face"
+        )
+        == "oblique -10deg 20deg"
+    )
+    assert serialize_font_style(
+        "/* c */ oblique /* c */ -10deg /* c */ 20deg", is_descriptor=True
+    ) == ("oblique -10deg 20deg")
+    assert serialize_angle_value("/* c */ 10\\64 eg") == ("10deg", 10.0)
+
+    for bad_angle in (
+        "10 deg",
+        "10/* c */deg",
+        "10.deg",
+        "10deg /* unclosed",
+        "1e500deg",
+        "10px",
+        "10",
+    ):
+        with pytest.raises(StixisValidationError):
+            serialize_value("font-style", ("oblique", bad_angle), at_rule="@font-face")
+        with pytest.raises(StixisValidationError):
+            serialize_font_style(f"oblique {bad_angle}", is_descriptor=True)
+
+    with pytest.raises(StixisValidationError):
+        serialize_value("font-style", ("oblique", "10deg 20deg"), at_rule="@font-face")
+    with pytest.raises(StixisValidationError):
+        serialize_font_style("oblique 10deg 20deg", is_descriptor=False)
+
+    for bad_pct in (
+        "75 %",
+        "75/* c */%",
+        "75.%",
+        "75% /* unclosed",
+        "1e500%",
+        "75px",
+        "75",
+    ):
+        with pytest.raises(StixisValidationError):
+            serialize_value("font-width", (bad_pct, "125%"), at_rule="@font-face")
+        with pytest.raises(StixisValidationError):
+            serialize_value(
+                "superscript-size-override", (bad_pct, "from-font"), at_rule="@font-face"
+            )
+        with pytest.raises(StixisValidationError):
+            serialize_value(
+                "subscript-position-override", (bad_pct, "from-font"), at_rule="@font-face"
+            )
+
+    for bad_num in (
+        "100.",
+        "100px",
+        "100%",
+        "100 /* unclosed",
+        "1e500",
+        "100 200",
+    ):
+        with pytest.raises(StixisValidationError):
+            serialize_value("font-weight", (bad_num, "900"), at_rule="@font-face")
