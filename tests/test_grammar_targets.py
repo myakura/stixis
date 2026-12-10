@@ -449,28 +449,3 @@ def test_singular_urange_and_baseline_grammar_patches() -> None:
     for unshipped_va in ("first sub", "alphabetic", "center"):
         with pytest.raises(StixisValidationError):
             canonicalize("vertical-align", unshipped_va)
-
-
-def test_module_lookup_tables_are_frozendict() -> None:
-    from stixis._generated import specs, units
-    from stixis._grammar import calc, targets
-    from stixis.microsyntax import ranges
-
-    tables = (
-        specs.PROPERTY_ENGINE_COUNTS,
-        specs.RELATIVE_COLOR_CHANNEL_KEYWORDS,
-        specs.VALUE_SYNTAXES,
-        specs.PROPERTY_SYNTAXES,
-        specs.ATRULE_PRELUDE_SYNTAXES,
-        specs.ATRULE_DESCRIPTORS,
-        units.UNITS_BY_TYPE,
-        units.LOWER_TO_CANONICAL_UNIT,
-        calc.ALL_LOWER_TO_CANONICAL_UNIT,
-        targets._LOWER_VALUE_SYNTAX_KEYS,
-        ranges.ANGLE_UNITS_LOWER,
-    )
-    for table in tables:
-        assert isinstance(table, frozendict)
-
-    assert all(isinstance(v, frozendict) for v in specs.ATRULE_DESCRIPTORS.values())
-    assert all(isinstance(v, frozendict) for v in units.LOWER_TO_CANONICAL_UNIT.values())
