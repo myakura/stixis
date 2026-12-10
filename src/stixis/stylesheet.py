@@ -15,7 +15,6 @@ from stixis._generated.types import FontFaceDescriptors
 from stixis._grammar.matcher import evaluate_serialize_value
 from stixis._grammar.targets import (
     is_property_enabled,
-    lookup_value_node,
     normalize_identifier_key,
 )
 from stixis._grammar.vds import compile_value_syntax
@@ -307,7 +306,6 @@ def _serialize_declaration_value(
         "<declaration-value>",
         compile_value_syntax("<declaration-value>"),
         val,
-        specs_lookup=lookup_value_node,
         options=options,
     )
 
@@ -521,7 +519,6 @@ def _validate_at_rule_prelude(
             prelude_syntax,
             node,
             prelude,
-            specs_lookup=lookup_value_node,
             options=options,
         )
 

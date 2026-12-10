@@ -376,19 +376,6 @@ def analyze_upstream(
             elif max(old_c, new_c) >= min_engines:
                 support_changes.append(f"`{pname}`: {old_c} -> {new_c} engines")
 
-    def _is_prop_monitored(pname: str) -> bool:
-        if min_engines <= 0:
-            return True
-        if pname in allow_props:
-            return True
-        return (
-            max(
-                engine_counts.get(pname, 0),
-                old_engine_counts.get(pname, 0),
-            )
-            >= min_engines
-        )
-
     unit_changes: dict[str, UnitChange] = {}
     for utype, new_set in sorted(units_by_type.items()):
         old_set = set(current_units.UNITS_BY_TYPE.get(utype, frozenset()))
@@ -461,12 +448,17 @@ def analyze_upstream(
 
     all_props = sorted(set(current_specs.PROPERTY_SYNTAXES) | set(properties))
     for pname in all_props:
+        monitored = (
+            min_engines <= 0
+            or pname in allow_props
+            or max(engine_counts.get(pname, 0), old_engine_counts.get(pname, 0)) >= min_engines
+        )
         _inspect_target(
             pname,
             "property",
             current_specs.PROPERTY_SYNTAXES.get(pname),
             properties.get(pname),
-            monitored=_is_prop_monitored(pname),
+            monitored=monitored,
         )
 
     old_descs = {

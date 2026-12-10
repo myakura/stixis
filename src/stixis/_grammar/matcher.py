@@ -1,7 +1,7 @@
 """Token-stream matcher (`_TokenMatcher`) and structured Python-value evaluator against `ValueNode`."""
 
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from string.templatelib import Template
 from typing import Any
 
@@ -16,6 +16,7 @@ from stixis._grammar.color import (
     extract_relative_color_rest_node,
     narrow_predefined_color_param_channels,
 )
+from stixis._grammar.targets import lookup_value_node
 from stixis._grammar.vds import (
     AllOfNode,
     AnyOrderNode,
@@ -113,7 +114,6 @@ class _TokenMatcher:
     def __init__(
         self,
         tokens: Sequence[CssToken],
-        specs_lookup: Callable[[str, bool], ValueNode | None],
         options: SerializationOptions,
         forbidden_custom_idents: frozenset[str] = frozenset(),
         raw_text: str = "",
@@ -122,7 +122,6 @@ class _TokenMatcher:
         calc_context_functions: frozenset[str] = frozenset(),
     ) -> None:
         self.tokens = [t for t in tokens if t.kind != "whitespace"]
-        self.specs_lookup = specs_lookup
         self.options = options
         self.forbidden_custom_idents = forbidden_custom_idents
         self.raw_text = raw_text
@@ -256,7 +255,6 @@ class _TokenMatcher:
                 pos,
                 extra_keywords=self.calc_context_keywords,
                 extra_functions=self.calc_context_functions,
-                specs_lookup=self.specs_lookup,
                 options=self.options,
             )
             if calc_res is not None:
@@ -267,7 +265,7 @@ class _TokenMatcher:
         guard_key = (node.name, node.is_property, pos)
         if guard_key in self._active_refs:
             return []
-        target_node = self.specs_lookup(node.name, node.is_property)
+        target_node = lookup_value_node(node.name, node.is_property)
         if target_node is None:
             return []
         self._active_refs.add(guard_key)
@@ -316,7 +314,6 @@ class _TokenMatcher:
             from_node, rest_node, channel_kws = rel_color
             origin_matcher = _TokenMatcher(
                 inner_tokens,
-                self.specs_lookup,
                 self.options,
                 self.forbidden_custom_idents,
                 calc_context_keywords=self.calc_context_keywords,
@@ -324,7 +321,6 @@ class _TokenMatcher:
             )
             channel_matcher = _TokenMatcher(
                 inner_tokens,
-                self.specs_lookup,
                 self.options,
                 self.forbidden_custom_idents,
                 calc_context_keywords=self.calc_context_keywords | channel_kws,
@@ -344,7 +340,6 @@ class _TokenMatcher:
 
         sub_matcher = _TokenMatcher(
             inner_tokens,
-            self.specs_lookup,
             self.options,
             self.forbidden_custom_idents,
             calc_context_keywords=self.calc_context_keywords,
@@ -369,7 +364,7 @@ class _TokenMatcher:
             for clause in clauses:
                 c_next: list[tuple[int, list[str]]] = []
                 c_seen: set[tuple[int, tuple[str, ...]]] = set()
-                clause_nullable = _is_node_nullable(clause, self.specs_lookup)
+                clause_nullable = _is_node_nullable(clause, lookup_value_node)
                 for cur_pos, rendered_clauses in c_states:
                     if not rendered_clauses:
                         for nxt_pos, rendered in self.match_node(
@@ -596,7 +591,7 @@ class _TokenMatcher:
             consumed = consume_urange_tokens(self.tokens, pos)
             if consumed is not None:
                 (start, end), next_pos = consumed
-                return [(next_pos, format_single_urange(start, end, options=self.options))]
+                return [(next_pos, format_single_urange(start, end))]
             return []
 
         if pos >= len(self.tokens):
@@ -625,7 +620,6 @@ class _TokenMatcher:
                 pos,
                 extra_keywords=self.calc_context_keywords,
                 extra_functions=self.calc_context_functions,
-                specs_lookup=self.specs_lookup,
                 options=self.options,
             )
             if math_res is not None:
@@ -635,10 +629,9 @@ class _TokenMatcher:
                 kind in ("<length>", "<length-percentage>")
                 and tok.kind == "function"
                 and tok.value.lower() in self.calc_context_functions
-                and self.specs_lookup is not None
             ):
                 fn_low = tok.value.lower()
-                fn_node = self.specs_lookup(f"<{fn_low}()>", False)
+                fn_node = lookup_value_node(f"<{fn_low}()>", False)
                 if fn_node is not None:
                     return self.match_node(fn_node, pos)
 
@@ -930,7 +923,6 @@ class _TokenMatcher:
                 return []
             sub = _TokenMatcher(
                 inner_toks,
-                self.specs_lookup,
                 self.options,
                 allow_css_wide_in_multiword_family=True,
             )
@@ -961,7 +953,7 @@ class _TokenMatcher:
                 fmt_toks, after_fmt = grouped
                 if len(fmt_toks) != 1:
                     continue
-                sub = _TokenMatcher(fmt_toks, self.specs_lookup, self.options)
+                sub = _TokenMatcher(fmt_toks, self.options)
                 fmt_m = sub._match_primitive(PrimitiveNode("<font-format>"), 0, None, None)
                 if not fmt_m or fmt_m[0][0] != 1:
                     continue
@@ -979,7 +971,7 @@ class _TokenMatcher:
                 tech_toks, after_tech = grouped
                 if not tech_toks:
                     continue
-                sub = _TokenMatcher(tech_toks, self.specs_lookup, self.options)
+                sub = _TokenMatcher(tech_toks, self.options)
                 tech_mult = MultiplierNode(
                     PrimitiveNode("<font-tech>"), 1, None, comma_separated=True
                 )
@@ -1015,7 +1007,6 @@ def _join_serialized_parts(parts: Sequence[str]) -> str:
 def _node_matches_single_value(
     node: ValueNode,
     value: Any,
-    specs_lookup: Callable[[str, bool], ValueNode | None],
     options: SerializationOptions,
     forbidden_custom_idents: frozenset[str],
     min_override: float | None = None,
@@ -1046,7 +1037,6 @@ def _node_matches_single_value(
         return _serialize_primitive_python_value(
             node,
             value,
-            specs_lookup,
             options,
             forbidden_custom_idents,
             min_override,
@@ -1066,7 +1056,6 @@ def _node_matches_single_value(
                     _node_matches_single_value(
                         node.arg,
                         Keyword(inner),
-                        specs_lookup,
                         options,
                         forbidden_custom_idents,
                         min_override,
@@ -1084,7 +1073,7 @@ def _node_matches_single_value(
         key = (node.name, node.is_property)
         if key in active_refs:
             return None
-        target_node = specs_lookup(node.name, node.is_property)
+        target_node = lookup_value_node(node.name, node.is_property)
         if target_node is None:
             return None
         active_refs.add(key)
@@ -1092,7 +1081,6 @@ def _node_matches_single_value(
             return _node_matches_single_value(
                 target_node,
                 value,
-                specs_lookup,
                 options,
                 forbidden_custom_idents,
                 eff_min,
@@ -1106,7 +1094,6 @@ def _node_matches_single_value(
         res = _node_matches_single_value(
             node.child,
             value,
-            specs_lookup,
             options,
             forbidden_custom_idents,
             min_override,
@@ -1134,7 +1121,6 @@ def _node_matches_single_value(
                     res = _node_matches_single_value(
                         branch,
                         value,
-                        specs_lookup,
                         options,
                         forbidden_custom_idents,
                         min_override,
@@ -1148,7 +1134,6 @@ def _node_matches_single_value(
             res = _node_matches_single_value(
                 branch,
                 value,
-                specs_lookup,
                 options,
                 forbidden_custom_idents,
                 min_override,
@@ -1164,7 +1149,6 @@ def _node_matches_single_value(
             single = _node_matches_single_value(
                 node.child,
                 value,
-                specs_lookup,
                 options,
                 forbidden_custom_idents,
                 min_override,
@@ -1184,7 +1168,6 @@ def _node_matches_single_value(
                 r = _node_matches_single_value(
                     node.child,
                     elem,
-                    specs_lookup,
                     options,
                     forbidden_custom_idents,
                     min_override,
@@ -1205,7 +1188,6 @@ def _node_matches_single_value(
                 matched_clauses = _match_clauses_subsequence(
                     clauses,
                     value,
-                    specs_lookup=specs_lookup,
                     options=options,
                     forbidden_custom_idents=forbidden_custom_idents,
                     min_override=min_override,
@@ -1214,16 +1196,13 @@ def _node_matches_single_value(
                 )
                 if matched_clauses is not None:
                     return matched_clauses
-                return _match_sequence_via_tokens(
-                    node, value, specs_lookup, options, forbidden_custom_idents
-                )
-            nullable = [_is_node_nullable(c, specs_lookup) for c in clauses]
+                return _match_sequence_via_tokens(node, value, options, forbidden_custom_idents)
+            nullable = [_is_node_nullable(c, lookup_value_node) for c in clauses]
             for idx, clause in enumerate(clauses):
                 if all(nullable[j] for j in range(len(clauses)) if j != idx):
                     r = _node_matches_single_value(
                         clause,
                         value,
-                        specs_lookup,
                         options,
                         forbidden_custom_idents,
                         min_override,
@@ -1242,7 +1221,6 @@ def _node_matches_single_value(
                     r = _node_matches_single_value(
                         sub_node,
                         sub_val,
-                        specs_lookup,
                         options,
                         forbidden_custom_idents,
                         min_override,
@@ -1255,13 +1233,12 @@ def _node_matches_single_value(
                     parts.append(r)
                 if ok:
                     return _join_serialized_parts(parts)
-            nullable_seq_items = [_is_node_nullable(c, specs_lookup) for c in node.items]
+            nullable_seq_items = [_is_node_nullable(c, lookup_value_node) for c in node.items]
             for idx, item in enumerate(node.items):
                 if all(nullable_seq_items[j] for j in range(len(node.items)) if j != idx):
                     r = _node_matches_single_value(
                         item,
                         value,
-                        specs_lookup,
                         options,
                         forbidden_custom_idents,
                         min_override,
@@ -1270,16 +1247,13 @@ def _node_matches_single_value(
                     )
                     if r:
                         return r
-            return _match_sequence_via_tokens(
-                node, value, specs_lookup, options, forbidden_custom_idents
-            )
-        nullable_items = [_is_node_nullable(c, specs_lookup) for c in node.items]
+            return _match_sequence_via_tokens(node, value, options, forbidden_custom_idents)
+        nullable_items = [_is_node_nullable(c, lookup_value_node) for c in node.items]
         for idx, item in enumerate(node.items):
             if all(nullable_items[j] for j in range(len(node.items)) if j != idx):
                 r = _node_matches_single_value(
                     item,
                     value,
-                    specs_lookup,
                     options,
                     forbidden_custom_idents,
                     min_override,
@@ -1297,7 +1271,6 @@ def _node_matches_single_value(
                 node.items,
                 list(value),
                 require_all=require_all,
-                specs_lookup=specs_lookup,
                 options=options,
                 forbidden_custom_idents=forbidden_custom_idents,
                 min_override=min_override,
@@ -1305,15 +1278,12 @@ def _node_matches_single_value(
             )
             if res is not None:
                 return res
-            return _match_sequence_via_tokens(
-                node, value, specs_lookup, options, forbidden_custom_idents
-            )
+            return _match_sequence_via_tokens(node, value, options, forbidden_custom_idents)
         if not require_all:
             for branch in node.items:
                 r = _node_matches_single_value(
                     branch,
                     value,
-                    specs_lookup,
                     options,
                     forbidden_custom_idents,
                     min_override,
@@ -1332,7 +1302,6 @@ def _match_unordered_python_items(
     values: Sequence[Any],
     *,
     require_all: bool,
-    specs_lookup: Callable[[str, bool], ValueNode | None],
     options: SerializationOptions,
     forbidden_custom_idents: frozenset[str],
     min_override: float | None,
@@ -1344,7 +1313,7 @@ def _match_unordered_python_items(
     if len(values) > k:
         return None
     required_indices = {
-        idx for idx, b in enumerate(branches) if not _is_node_nullable(b, specs_lookup)
+        idx for idx, b in enumerate(branches) if not _is_node_nullable(b, lookup_value_node)
     }
     if require_all and len(values) < len(required_indices):
         return None
@@ -1361,7 +1330,6 @@ def _match_unordered_python_items(
             r = _node_matches_single_value(
                 branch,
                 val,
-                specs_lookup,
                 options,
                 forbidden_custom_idents,
                 min_override,
@@ -1383,7 +1351,6 @@ def _match_clauses_subsequence(
     clauses: tuple[ValueNode, ...],
     values: Sequence[Any],
     *,
-    specs_lookup: Callable[[str, bool], ValueNode | None],
     options: SerializationOptions,
     forbidden_custom_idents: frozenset[str],
     min_override: float | None,
@@ -1392,7 +1359,7 @@ def _match_clauses_subsequence(
 ) -> str | None:
     if not values or len(values) > len(clauses):
         return None
-    nullable = [_is_node_nullable(c, specs_lookup) for c in clauses]
+    nullable = [_is_node_nullable(c, lookup_value_node) for c in clauses]
 
     def dfs(c_idx: int, v_idx: int) -> list[str] | None:
         if v_idx == len(values):
@@ -1402,7 +1369,6 @@ def _match_clauses_subsequence(
         r = _node_matches_single_value(
             clauses[c_idx],
             values[v_idx],
-            specs_lookup,
             options,
             forbidden_custom_idents,
             min_override,
@@ -1438,7 +1404,6 @@ def _value_item_to_css_fragment(item: Any, options: SerializationOptions) -> str
 def _match_sequence_via_tokens(
     node: ValueNode,
     seq: Sequence[Any],
-    specs_lookup: Callable[[str, bool], ValueNode | None],
     options: SerializationOptions,
     forbidden_custom_idents: frozenset[str],
 ) -> str | None:
@@ -1455,11 +1420,10 @@ def _match_sequence_via_tokens(
         return None
     matcher = _TokenMatcher(
         tokens,
-        specs_lookup,
         options,
         forbidden_custom_idents,
         raw_text=joined,
-        calc_context_functions=_collect_grammar_calc_functions(node, specs_lookup),
+        calc_context_functions=_collect_grammar_calc_functions(node, lookup_value_node),
     )
     return matcher.match_root(node, allow_css_wide=False)
 
@@ -1467,7 +1431,6 @@ def _match_sequence_via_tokens(
 def _serialize_primitive_python_value(
     node: PrimitiveNode,
     value: Any,
-    specs_lookup: Callable[[str, bool], ValueNode | None],
     options: SerializationOptions,
     forbidden_custom_idents: frozenset[str],
     min_override: float | None,
@@ -1540,7 +1503,6 @@ def _serialize_primitive_python_value(
             return _serialize_primitive_python_value(
                 PrimitiveNode(base_kind, eff_min, eff_max, node.min_unit, node.max_unit),
                 value,
-                specs_lookup,
                 options,
                 forbidden_custom_idents,
                 eff_min,
@@ -1592,7 +1554,7 @@ def _serialize_primitive_python_value(
             return None
 
         if kind in ("<unicode-range-token>", "<urange>"):
-            return serialize_single_urange(value, options=options, target=kind)
+            return serialize_single_urange(value, target=kind)
 
         if kind == "<font-src>":
             return serialize_single_font_src(value, options=options)
@@ -1668,7 +1630,6 @@ def evaluate_canonicalize(
     node: ValueNode,
     css_text: str,
     *,
-    specs_lookup: Callable[[str, bool], ValueNode | None],
     at_rule: str | None = None,
     options: SerializationOptions = DEFAULT_OPTIONS,
 ) -> str:
@@ -1682,7 +1643,7 @@ def evaluate_canonicalize(
     if target == "unicode-range":
         return format_urange(css_text, options=options)
     if target in ("<urange>", "<unicode-range-token>"):
-        return serialize_single_urange(css_text, options=options, target=target)
+        return serialize_single_urange(css_text, target=target)
 
     tokens = validate_token_stream_safety(
         css_text,
@@ -1697,7 +1658,7 @@ def evaluate_canonicalize(
         return ""
 
     if target == "font-style":
-        matcher = _TokenMatcher(non_ws, specs_lookup, options, raw_text=css_text)
+        matcher = _TokenMatcher(non_ws, options, raw_text=css_text)
         if (
             len(non_ws) == 1
             and non_ws[0].kind == "ident"
@@ -1732,11 +1693,10 @@ def evaluate_canonicalize(
             )
         raise StixisValidationError(target, syntax, css_text)
 
-    forbidden_idents = _collect_grammar_keywords(node, specs_lookup)
-    calc_funcs = _collect_grammar_calc_functions(node, specs_lookup)
+    forbidden_idents = _collect_grammar_keywords(node, lookup_value_node)
+    calc_funcs = _collect_grammar_calc_functions(node, lookup_value_node)
     matcher = _TokenMatcher(
         non_ws,
-        specs_lookup,
         options,
         forbidden_custom_idents=forbidden_idents,
         raw_text=css_text,
@@ -1769,7 +1729,6 @@ def evaluate_serialize_value(
     node: ValueNode,
     value: Any,
     *,
-    specs_lookup: Callable[[str, bool], ValueNode | None],
     at_rule: str | None = None,
     options: SerializationOptions = DEFAULT_OPTIONS,
 ) -> str:
@@ -1796,7 +1755,7 @@ def evaluate_serialize_value(
     if target == "unicode-range":
         return format_urange(value, options=options)
     if target in ("<urange>", "<unicode-range-token>"):
-        return serialize_single_urange(value, options=options, target=target)
+        return serialize_single_urange(value, target=target)
 
     if target in ("font-family", "<family-name>", "<font-family-name>"):
         if target in ("<family-name>", "<font-family-name>") or is_font_face:
@@ -1819,7 +1778,6 @@ def evaluate_serialize_value(
                 syntax,
                 node,
                 value,
-                specs_lookup=specs_lookup,
                 at_rule=at_rule,
                 options=options,
             )
@@ -1832,7 +1790,6 @@ def evaluate_serialize_value(
                 syntax,
                 node,
                 value,
-                specs_lookup=specs_lookup,
                 at_rule=at_rule,
                 options=options,
             )
@@ -1848,7 +1805,6 @@ def evaluate_serialize_value(
                 syntax,
                 node,
                 value,
-                specs_lookup=specs_lookup,
                 at_rule=at_rule,
                 options=options,
             )
@@ -1865,7 +1821,6 @@ def evaluate_serialize_value(
                 syntax,
                 node,
                 value,
-                specs_lookup=specs_lookup,
                 at_rule=at_rule,
                 options=options,
             )
@@ -1878,7 +1833,6 @@ def evaluate_serialize_value(
                 syntax,
                 node,
                 value,
-                specs_lookup=specs_lookup,
                 at_rule=at_rule,
                 options=options,
             )
@@ -1891,7 +1845,6 @@ def evaluate_serialize_value(
                 syntax,
                 node,
                 value,
-                specs_lookup=specs_lookup,
                 at_rule=at_rule,
                 options=options,
             )
@@ -1904,7 +1857,6 @@ def evaluate_serialize_value(
                 syntax,
                 node,
                 value,
-                specs_lookup=specs_lookup,
                 at_rule=at_rule,
                 options=options,
             )
@@ -1917,7 +1869,6 @@ def evaluate_serialize_value(
                 syntax,
                 node,
                 value,
-                specs_lookup=specs_lookup,
                 at_rule=at_rule,
                 options=options,
             )
@@ -1932,7 +1883,6 @@ def evaluate_serialize_value(
                 syntax,
                 node,
                 value,
-                specs_lookup=specs_lookup,
                 at_rule=at_rule,
                 options=options,
             )
@@ -1945,7 +1895,6 @@ def evaluate_serialize_value(
                 syntax,
                 node,
                 value,
-                specs_lookup=specs_lookup,
                 at_rule=at_rule,
                 options=options,
             )
@@ -1958,15 +1907,14 @@ def evaluate_serialize_value(
                 syntax,
                 node,
                 value,
-                specs_lookup=specs_lookup,
                 at_rule=at_rule,
                 options=options,
             )
         return serialize_metric_override(value, allow_from_font=True, min_val=None, target=target)
 
-    forbidden_idents = _collect_grammar_keywords(node, specs_lookup)
+    forbidden_idents = _collect_grammar_keywords(node, lookup_value_node)
     try:
-        direct = _node_matches_single_value(node, value, specs_lookup, options, forbidden_idents)
+        direct = _node_matches_single_value(node, value, options, forbidden_idents)
     except RecursionError as exc:
         raise StixisValidationError(
             target, syntax, value, "Maximum nesting depth exceeded"
@@ -1980,7 +1928,6 @@ def evaluate_serialize_value(
             syntax,
             node,
             value,
-            specs_lookup=specs_lookup,
             at_rule=at_rule,
             options=options,
         )
