@@ -2,21 +2,21 @@
   "webref": {
     "repository": "https://github.com/w3c/webref.git",
     "branch": "main",
-    "commit": "8211ca6b2aa0503b417bc129cb3ac136c16562ca",
+    "commit": "46fdf2817e00e40fc3f44ff7e2ee143377bb639e",
     "subpath": "ed/css",
     "json_files": 126,
-    "properties": 813,
+    "properties": 814,
     "descriptors": 49,
     "values": 781
   },
   "wpt": {
     "repository": "https://github.com/web-platform-tests/wpt.git",
     "branch": "master",
-    "commit": "2d536a791720823dba5041fe9205859f85df866e",
+    "commit": "f6a1700468ec27510a7ffb02d94b3e2b56a4e242",
     "subpath": "css",
     "urange_cases": 94,
     "font_family_cases": 54,
-    "font_face_cases": 130,
+    "font_face_cases": 131,
     "font_face_xfail_cases": 7,
     "css_fonts_cases": 510,
     "css_fonts_xfail_cases": 2,
@@ -28,7 +28,7 @@
   "bcd": {
     "repository": "https://github.com/mdn/browser-compat-data.git",
     "branch": "main",
-    "commit": "40076d0a97a3308834148b5292a26fd6c6777f95",
+    "commit": "d33c9d116bb128aca03bb61009d62f59906c4b3b",
     "subpath": "css"
   }
 }

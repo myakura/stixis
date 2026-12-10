@@ -75,6 +75,7 @@ VALID_FONT_FACE_DESCRIPTOR_CASES: tuple[tuple[str, str, str | None], ...] = (
     ('src', 'url("foo.ttf") tech(color-CBDT)', None),
     ('src', 'url("foo.ttf") tech(variations)', None),
     ('src', 'url("foo.ttf") tech(palettes)', None),
+    ('src', 'url("foo.ttf") tech(variations-avarv2)', None),
     ('src', 'url("foo.ttf") tech(features-opentype, color-COLRv0, variations, palettes)', None),
     ('src', 'url("foo.ttf") format(opentype) tech(features-opentype)', None),
     ('src', 'url("foo.ttf") tech(incremental), url("bar.html")', None),
