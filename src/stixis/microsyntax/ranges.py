@@ -76,16 +76,9 @@ def serialize_angle_value(
     """Validate and serialize an `<angle>` from `Dimension` or an angle string."""
     num: int | float
     unit: str
-    err_value: Any = value
     if isinstance(value, Dimension):
         num = value.value
         unit = value.unit
-    elif isinstance(value, CssToken):
-        err_value = value.raw
-        if value.kind != "dimension" or value.num is None:
-            raise StixisValidationError(target, expected_syntax, err_value)
-        num = value.num
-        unit = value.unit.lower()
     elif isinstance(value, str):
         tokens = _tokenize_value(value, target=target, expected_syntax=expected_syntax)
         if len(tokens) != 1 or tokens[0].kind != "dimension" or tokens[0].num is None:
@@ -96,23 +89,23 @@ def serialize_angle_value(
         raise StixisValidationError(target, expected_syntax, value)
 
     if unit.lower() not in ANGLE_UNITS_LOWER:
-        raise StixisValidationError(target, expected_syntax, err_value)
+        raise StixisValidationError(target, expected_syntax, value)
 
     if isinstance(num, float):
         if not math.isfinite(num):
-            raise StixisValidationError(target, expected_syntax, err_value)
+            raise StixisValidationError(target, expected_syntax, value)
         fnum = num
     else:
         try:
             fnum = float(num)
         except OverflowError as exc:
-            raise StixisValidationError(target, expected_syntax, err_value) from exc
+            raise StixisValidationError(target, expected_syntax, value) from exc
 
     deg = angle_to_deg(fnum, unit)
     if min_deg is not None and deg < min_deg - 1e-9:
-        raise StixisValidationError(target, expected_syntax, err_value)
+        raise StixisValidationError(target, expected_syntax, value)
     if max_deg is not None and deg > max_deg + 1e-9:
-        raise StixisValidationError(target, expected_syntax, err_value)
+        raise StixisValidationError(target, expected_syntax, value)
 
     serialized = serialize_dimension(
         Dimension(num, unit.lower()),
@@ -209,7 +202,7 @@ def _serialize_width_item(
                 lower = tok.value.lower()
                 if lower in FONT_WIDTH_KEYWORDS:
                     return lower
-            elif tok.kind == "percentage" and tok.num is not None and math.isfinite(tok.num):
+            elif tok.kind == "percentage" and tok.num is not None:
                 return serialize_percentage(
                     Percentage(tok.num), min_val=0, target=target, expected_syntax=expected_syntax
                 )
@@ -301,7 +294,7 @@ def serialize_font_style(
             raise StixisValidationError(target, expected_syntax, value)
         if first_kw == "oblique":
             return _format_oblique_angles(
-                tokens[1:],
+                [t.raw for t in tokens[1:]],
                 is_descriptor=is_descriptor,
                 options=options,
                 target=target,
@@ -314,24 +307,18 @@ def serialize_font_style(
         if not value:
             raise StixisValidationError(target, expected_syntax, value)
         first = value[0].value if isinstance(value[0], Keyword) else value[0]
-        if isinstance(first, str):
-            first_tokens = _tokenize_value(first, target=target, expected_syntax=expected_syntax)
-            if (
-                len(first_tokens) == 1
-                and first_tokens[0].kind == "ident"
-                and first_tokens[0].value.lower() == "oblique"
-            ):
-                tail = list(value[1:])
-                if not tail:
-                    return "oblique"
-                return _format_oblique_angles(
-                    tail,
-                    is_descriptor=is_descriptor,
-                    options=options,
-                    target=target,
-                    expected_syntax=expected_syntax,
-                    raw_value=value,
-                )
+        if isinstance(first, str) and first.strip().lower() == "oblique":
+            tail = list(value[1:])
+            if not tail:
+                return "oblique"
+            return _format_oblique_angles(
+                tail,
+                is_descriptor=is_descriptor,
+                options=options,
+                target=target,
+                expected_syntax=expected_syntax,
+                raw_value=value,
+            )
 
     raise StixisValidationError(target, expected_syntax, value)
 
@@ -356,7 +343,7 @@ def _serialize_metric_override_item(
                     return "normal"
                 if allow_from_font and lower == "from-font":
                     return "from-font"
-            elif tok.kind == "percentage" and tok.num is not None and math.isfinite(tok.num):
+            elif tok.kind == "percentage" and tok.num is not None:
                 return serialize_percentage(
                     Percentage(tok.num),
                     min_val=min_val,
