@@ -5,10 +5,10 @@ from dataclasses import dataclass, field
 from string.templatelib import Interpolation, Template, convert
 from typing import TYPE_CHECKING, Any, Unpack
 
+from stixis._generated import specs as _specs
 from stixis._generated.specs import (
     ATRULE_DESCRIPTORS,
     ATRULE_PRELUDE_SYNTAXES,
-    PROPERTY_ENGINE_COUNTS,
     PROPERTY_SYNTAXES,
 )
 from stixis._generated.types import FontFaceDescriptors
@@ -396,7 +396,7 @@ def _validate_and_normalize_declarations(
             continue
 
         if prop in PROPERTY_SYNTAXES:
-            eng = PROPERTY_ENGINE_COUNTS.get(prop, 0)
+            eng = _specs.PROPERTY_ENGINE_COUNTS.get(prop, 0)
             raise StixisValidationError(
                 prop,
                 f"CSS property with >= {options.min_engines} browser engines (got {eng})",
