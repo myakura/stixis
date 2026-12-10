@@ -1041,7 +1041,7 @@ VALUE_SYNTAXES: dict[str, str] = {
     '<font-feature-index>': '<integer>',
     '<font-feature-value-name>': '<ident>',
     '<font-feature-value-type>': '<@stylistic> | <@styleset> | <@character-variant> | <@swash> | <@ornaments> | <@annotation>',
-    '<font-features-tech>': '[ features-opentype | features-aat | features-graphite | avar2 | variations-avarv2 ]',
+    '<font-features-tech>': '[ features-opentype | features-aat | features-graphite | variations-avarv2 ]',
     '<font-format>': '[<string> | collection | embedded-opentype | opentype | svg | truetype | woff | woff2 ]',
     '<font-src-list>': '<font-src>#',
     '<font-src>': '<url> [ format( <font-format> ) ]? [ tech( <font-tech># ) ]? | local( <font-family-name> )',

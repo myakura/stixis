@@ -29,7 +29,6 @@ FONT_TECH_KEYWORDS: frozenset[str] = frozenset(
         "features-opentype",
         "features-aat",
         "features-graphite",
-        "avar2",
         "variations-avarv2",
         "color-colrv0",
         "color-colrv1",
