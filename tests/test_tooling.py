@@ -601,3 +601,41 @@ def test_load_and_merge_specs_excludes_discrete_and_range_query_features_from_de
     assert atrules["@font-face"]["descriptors"] == {
         "font-display": "auto | block | swap | fallback | optional"
     }
+
+
+def test_merge_new_values_preserves_nested_groups_functions_and_double_bar() -> None:
+    repo_root = Path(__file__).resolve().parent.parent
+    sys.path.insert(0, str(repo_root / "codegen"))
+    import gen_specs
+
+    assert gen_specs._merge_new_values("[ a | b ]", "[ a | c ]") == "[ a | b ] | [ a | c ]"
+    assert gen_specs._merge_new_values("[ a | b ] | d", "[ a | b ] | [ a | c ]") == (
+        "[ a | b ] | d | [ a | c ]"
+    )
+    assert gen_specs._merge_new_values("foo( a | b )", "foo( a | c )") == (
+        "foo( a | b ) | foo( a | c )"
+    )
+    assert (
+        gen_specs._merge_new_values("foo( [ a | b ] )", "foo( [ a | b ] ) | foo( [ a | c ] )")
+        == "foo( [ a | b ] ) | foo( [ a | c ] )"
+    )
+    assert gen_specs._merge_new_values("a || b", "a || b | c || d") == "a || b | c || d"
+    assert gen_specs._merge_new_values(
+        "<display-outside> || [ <display-inside> | math ]",
+        "<display-outside> || [ <display-inside> | ruby ]",
+    ) == (
+        "<display-outside> || [ <display-inside> | math ]"
+        " | <display-outside> || [ <display-inside> | ruby ]"
+    )
+    assert gen_specs._merge_new_values("'[' | ']'", "'['") == "'[' | ']'"
+    assert gen_specs._merge_new_values("'|'", "foo") == "'|' | foo"
+    assert (
+        gen_specs._merge_new_values("[ <ident-token> | '*' ]? '|'", "foo")
+        == "[ <ident-token> | '*' ]? '|' | foo"
+    )
+    assert (
+        gen_specs._merge_new_values("<[-token> | <]-token>", "<[-token>") == "<[-token> | <]-token>"
+    )
+    assert (
+        gen_specs._merge_new_values("<(-token> | <)-token>", "<(-token>") == "<(-token> | <)-token>"
+    )
