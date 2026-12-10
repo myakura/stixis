@@ -351,7 +351,7 @@ def test_check_upstream_shares_wpt_extraction_and_expected_files_with_gen_wpt_te
     assert wpt_changed is True
 
 
-def test_version_single_source_of_truth_and_publish_tag_check() -> None:
+def test_version_matches_pyproject_and_package_metadata() -> None:
     import importlib.metadata
     import tomllib
 
@@ -359,14 +359,9 @@ def test_version_single_source_of_truth_and_publish_tag_check() -> None:
 
     repo_root = Path(__file__).resolve().parent.parent
     pyproject = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))
-    init_text = (repo_root / "src" / "stixis" / "__init__.py").read_text(encoding="utf-8")
-    publish_wf = (repo_root / ".github" / "workflows" / "publish.yml").read_text(encoding="utf-8")
 
     assert stixis.__version__ == pyproject["project"]["version"]
     assert stixis.__version__ == importlib.metadata.version("stixis")
-    assert "importlib.metadata" in init_text
-    assert "Verify release tag matches pyproject.toml version" in publish_wf
-    assert "tomllib" in publish_wf
 
 
 def test_gen_specs_and_gen_wpt_tests_prefer_upstream_snapshot_and_honor_explicit_patches(

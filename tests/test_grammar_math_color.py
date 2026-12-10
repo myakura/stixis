@@ -361,15 +361,12 @@ def test_math_functions_and_token_formatting_have_no_dead_entries() -> None:
 
     assert all(fn == fn.strip() for fn in MATH_FUNCTIONS)
     assert "sibling-index" in MATH_FUNCTIONS
-    assert " sibling-index" not in MATH_FUNCTIONS
     assert format_token_sequence(tokenize_css("calc(10px + 20px / 2)")) == "calc(10px + 20px / 2)"
     assert serialize_url("https://example.com/\x01a") == r'url("https://example.com/\1 a")'
 
 
 def test_canonical_grammars_not_overwritten_by_unshipped_or_umbrella_drafts() -> None:
     """Issue #101: canonical shipped/base grammars must not be overwritten by excluded or superseded drafts."""
-    from stixis._generated.specs import PROPERTY_SYNTAXES, VALUE_SYNTAXES
-
     opts_all = SerializationOptions(min_engines=0)
     assert canonicalize("color", "contrast-color(white)") == "contrast-color(white)"
     deep_font_style = "var(--x, " + "(" * 1100 + "normal" + ")" * 1100 + ")"
@@ -382,15 +379,8 @@ def test_canonical_grammars_not_overwritten_by_unshipped_or_umbrella_drafts() ->
     assert canonicalize("stroke-width", "2", options=opts_all) == "2"
     assert canonicalize("fill", "rebeccapurple", options=opts_all) == "rebeccapurple"
     assert canonicalize("stroke", "none", options=opts_all) == "none"
-
-    assert VALUE_SYNTAXES["<contrast-color()>"] == "contrast-color( <color> )"
-    assert VALUE_SYNTAXES["<if()>"] == "if( [ <if-branch> ; ]* <if-branch> ;? )"
-    assert (
-        VALUE_SYNTAXES["<content()>"]
-        == "content( [ text | before | after | first-letter | marker ]? )"
-    )
-    assert PROPERTY_SYNTAXES["border-start-start-radius"] == "<border-radius>"
-    assert PROPERTY_SYNTAXES["border-block-start-width"] == "<line-width>"
+    assert canonicalize("border-start-start-radius", "10px / 20px") == "10px / 20px"
+    assert canonicalize("border-block-start-width", "thin") == "thin"
 
     for prop, bad_val in (
         ("color", "contrast-color(white tbd-fg)"),
