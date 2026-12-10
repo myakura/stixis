@@ -1,7 +1,5 @@
 """PEP 750 `Template` (`t"..."`) comment-only CSS rendering."""
 
-from __future__ import annotations
-
 from string.templatelib import Interpolation, Template, convert
 from typing import Any
 

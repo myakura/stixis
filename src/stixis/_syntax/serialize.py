@@ -1,7 +1,5 @@
 """W3C CSSOM primitive and token-sequence serialization (`cssom-1` §2.1 & §6.7.2)."""
 
-from __future__ import annotations
-
 import math
 from collections.abc import Sequence
 from decimal import ROUND_HALF_UP, Context, Decimal

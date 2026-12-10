@@ -8,8 +8,6 @@ Exit codes:
     3: Upstream changes or action-required items detected
 """
 
-from __future__ import annotations
-
 import argparse
 import json
 import subprocess

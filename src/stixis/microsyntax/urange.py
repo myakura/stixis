@@ -1,7 +1,5 @@
 """`unicode-range` (`<urange>`) parser, formatter, and cascade shadowing compaction (`css-syntax-3` §8)."""
 
-from __future__ import annotations
-
 import bisect
 import re
 from collections.abc import Iterable, Sequence

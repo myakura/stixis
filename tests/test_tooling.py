@@ -1,7 +1,5 @@
 """Unit tests for codegen scripts, WPT test extraction, upstream checker, and release workflows."""
 
-from __future__ import annotations
-
 import sys
 from pathlib import Path
 

@@ -1,7 +1,5 @@
 """Relative color syntax (`from <color>`) channel keyword helpers (`css-color-5` §3)."""
 
-from __future__ import annotations
-
 from stixis._generated.specs import RELATIVE_COLOR_CHANNEL_KEYWORDS
 from stixis._grammar.vds import (
     FunctionNode,

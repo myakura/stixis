@@ -1,7 +1,5 @@
 """Auto-generated WPT `<urange>` parsing tests from `css-syntax/urange-parsing.html`. DO NOT EDIT."""
 
-from __future__ import annotations
-
 import pytest
 
 from stixis import StixisError, canonicalize, format_urange, parse_urange

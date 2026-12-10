@@ -1,7 +1,5 @@
 """OpenType 4-byte tag (`<opentype-tag>`) validation and `font-feature-settings` / `font-variation-settings` serialization."""
 
-from __future__ import annotations
-
 from collections.abc import Mapping, Sequence
 from typing import Any
 

@@ -1,7 +1,5 @@
 """CSS math-function (`<calc-sum>`, `calc(...)`, `min(...)`, `max(...)`, `clamp(...)`, etc.) parsing and simplification (`css-values-4` §10)."""
 
-from __future__ import annotations
-
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass

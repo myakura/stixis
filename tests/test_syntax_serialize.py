@@ -1,7 +1,5 @@
 """Unit tests for CSS tokenizer, token sequence formatting, and primitive serializers."""
 
-from __future__ import annotations
-
 import math
 
 import pytest

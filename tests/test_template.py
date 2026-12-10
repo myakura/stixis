@@ -1,7 +1,5 @@
 """Unit tests for comment-only PEP 750 Template rendering and CSS-position rejection."""
 
-from __future__ import annotations
-
 import pytest
 
 from stixis import (

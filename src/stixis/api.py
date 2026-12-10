@@ -1,7 +1,5 @@
 """Public value serialization and raw-CSS canonicalization entry points (`serialize_value`, `canonicalize`)."""
 
-from __future__ import annotations
-
 from typing import Any
 
 from stixis._grammar.matcher import evaluate_canonicalize, evaluate_serialize_value

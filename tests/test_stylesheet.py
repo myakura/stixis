@@ -1,7 +1,5 @@
 """Unit tests for StyleSheet, StyleRule, AtRule, FontFace, CommentNode, and declaration formatting."""
 
-from __future__ import annotations
-
 from typing import Any
 
 import pytest

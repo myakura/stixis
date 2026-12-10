@@ -1,7 +1,5 @@
 """Auto-generated `TypedDict` and `Literal` type definitions for `@font-face` and CSS properties."""
 
-from __future__ import annotations
-
 from collections.abc import Mapping, Sequence
 from typing import Any, Literal, TypedDict
 

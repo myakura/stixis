@@ -1,7 +1,5 @@
 """Auto-generated W3C `@webref/css` property, at-rule, descriptor, and value syntax tables."""
 
-from __future__ import annotations
-
 DEFAULT_MIN_ENGINES: int = 2
 ALWAYS_ALLOWED_PROPERTIES: frozenset[str] = frozenset({'font-stretch', 'font-synthesis-position', 'font-width'})
 

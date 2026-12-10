@@ -1,7 +1,5 @@
 """Shared CSS target resolution (`resolve_target_syntax`, `lookup_value_node`, `is_property_enabled`)."""
 
-from __future__ import annotations
-
 from functools import lru_cache
 
 from stixis._generated.specs import (

@@ -1,7 +1,5 @@
 """1-to-2 value range (`{1,2}`) serialization for variable font descriptors and properties."""
 
-from __future__ import annotations
-
 import math
 from collections.abc import Callable, Sequence
 from typing import Any

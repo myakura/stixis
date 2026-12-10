@@ -1,7 +1,5 @@
 """Configuration options and presets for CSS serialization."""
 
-from __future__ import annotations
-
 from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import ContextVar

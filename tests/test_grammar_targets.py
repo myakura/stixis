@@ -1,7 +1,5 @@
 """Unit tests for CSS grammar target resolution, descriptor context, and BCD engine support thresholds."""
 
-from __future__ import annotations
-
 import json
 import sys
 from pathlib import Path

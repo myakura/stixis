@@ -1,7 +1,5 @@
 """Unit tests for Stixis CLI subcommands, exit codes, and subprocess entrypoint."""
 
-from __future__ import annotations
-
 import json
 import subprocess
 import sys

@@ -1,7 +1,5 @@
 """Token-stream matcher (`_TokenMatcher`) and structured Python-value evaluator against `ValueNode`."""
 
-from __future__ import annotations
-
 import math
 from collections.abc import Callable, Sequence
 from string.templatelib import Template

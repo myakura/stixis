@@ -1,7 +1,5 @@
 """Read-only agent-first CLI (`stixis inspect` and `stixis check`)."""
 
-from __future__ import annotations
-
 import argparse
 import json
 import sys

@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Generate `src/stixis/_generated/{units,specs,types}.py` from `@webref/css` and `codegen/spec_patches.toml`."""
 
-from __future__ import annotations
-
 import argparse
 import json
 import re
@@ -600,8 +598,6 @@ def format_units_py(units_by_type: dict[str, set[str]]) -> str:
     lines = [
         '"""Auto-generated CSS unit tables extracted from `@webref/css`."""',
         "",
-        "from __future__ import annotations",
-        "",
     ]
     const_names = {
         "<length>": "LENGTH_UNITS",
@@ -667,8 +663,6 @@ def format_specs_py(
 
     lines = [
         '"""Auto-generated W3C `@webref/css` property, at-rule, descriptor, and value syntax tables."""',
-        "",
-        "from __future__ import annotations",
         "",
         f"DEFAULT_MIN_ENGINES: int = {default_min_engines}",
         f"ALWAYS_ALLOWED_PROPERTIES: frozenset[str] = frozenset({{{', '.join(repr(p) for p in allow_props)}}})",
@@ -739,8 +733,6 @@ def format_types_py(
 ) -> str:
     lines = [
         '"""Auto-generated `TypedDict` and `Literal` type definitions for `@font-face` and CSS properties."""',
-        "",
-        "from __future__ import annotations",
         "",
         "from collections.abc import Mapping, Sequence",
         "from typing import Any, Literal, TypedDict",

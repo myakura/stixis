@@ -1,7 +1,5 @@
 """W3C CSS Value Definition Syntax (`css-values-4` §5) AST (`ValueNode`) and compiler."""
 
-from __future__ import annotations
-
 import re
 from collections.abc import Callable
 from dataclasses import dataclass

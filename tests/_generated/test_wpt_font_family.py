@@ -1,7 +1,5 @@
 """Auto-generated WPT `font-family` serialization tests from `cssom/font-family-serialization-001.html`. DO NOT EDIT."""
 
-from __future__ import annotations
-
 import pytest
 
 from stixis import SerializationOptions, canonicalize
