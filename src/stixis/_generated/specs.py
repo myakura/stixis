@@ -1,11 +1,9 @@
 """Auto-generated W3C `@webref/css` property, at-rule, descriptor, and value syntax tables."""
 
-from __future__ import annotations
-
 DEFAULT_MIN_ENGINES: int = 2
 ALWAYS_ALLOWED_PROPERTIES: frozenset[str] = frozenset({'font-stretch', 'font-synthesis-position', 'font-width'})
 
-PROPERTY_ENGINE_COUNTS: dict[str, int] = {
+PROPERTY_ENGINE_COUNTS: frozendict[str, int] = frozendict({
     '-webkit-align-content': 0,
     '-webkit-align-items': 0,
     '-webkit-align-self': 0,
@@ -820,9 +818,9 @@ PROPERTY_ENGINE_COUNTS: dict[str, int] = {
     'y': 3,
     'z-index': 3,
     'zoom': 3,
-}
+})
 
-RELATIVE_COLOR_CHANNEL_KEYWORDS: dict[str, frozenset[str]] = {
+RELATIVE_COLOR_CHANNEL_KEYWORDS: frozendict[str, frozenset[str]] = frozendict({
     'alpha': frozenset({'alpha'}),
     'color': frozenset({'alpha', 'b', 'g', 'r', 'x', 'y', 'z'}),
     'hsl': frozenset({'alpha', 'h', 'l', 's'}),
@@ -837,9 +835,9 @@ RELATIVE_COLOR_CHANNEL_KEYWORDS: dict[str, frozenset[str]] = {
     'oklch': frozenset({'alpha', 'c', 'h', 'l'}),
     'rgb': frozenset({'alpha', 'b', 'g', 'r'}),
     'rgba': frozenset({'alpha', 'b', 'g', 'r'}),
-}
+})
 
-VALUE_SYNTAXES: dict[str, str] = {
+VALUE_SYNTAXES: frozendict[str, str] = frozendict({
     '<a-n-plus-b>': "odd | even | <integer> | <n-dimension> | '+'? n | -n | <ndashdigit-dimension> | '+'? <ndashdigit-ident> | <dashndashdigit-ident> | <n-dimension> <signed-integer> | '+'? n <signed-integer> | -n <signed-integer> | <ndash-dimension> <signless-integer> | '+'? n- <signless-integer> | -n- <signless-integer> | <n-dimension> ['+' | '-'] <signless-integer> | '+'? n ['+' | '-'] <signless-integer> | -n ['+' | '-'] <signless-integer>",
     '<abs()>': 'abs( <calc-sum> )',
     '<absolute-size>': '[ xx-small | x-small | small | medium | large | x-large | xx-large | xxx-large ]',
@@ -1621,9 +1619,9 @@ VALUE_SYNTAXES: dict[str, str] = {
     'var()': 'var( <custom-property-name> , <declaration-value>? )',
     'view()': "view( [ <axis> || <'view-timeline-inset'> ]? )",
     'xywh()': "xywh( <length-percentage>{2} <length-percentage [0,∞]>{2} [ round <'border-radius'> ]? )",
-}
+})
 
-PROPERTY_SYNTAXES: dict[str, str] = {
+PROPERTY_SYNTAXES: frozendict[str, str] = frozendict({
     '-webkit-align-content': "<'align-content'>",
     '-webkit-align-items': "<'align-items'>",
     '-webkit-align-self': "<'align-self'>",
@@ -2438,9 +2436,9 @@ PROPERTY_SYNTAXES: dict[str, str] = {
     'y': '<length-percentage>',
     'z-index': 'auto | <integer> | inherit',
     'zoom': '<number [0,∞]> | <percentage [0,∞]>',
-}
+})
 
-ATRULE_PRELUDE_SYNTAXES: dict[str, str | None] = {
+ATRULE_PRELUDE_SYNTAXES: frozendict[str, str | None] = frozendict({
     '@-webkit-keyframes': None,
     '@apply': None,
     '@charset': None,
@@ -2473,25 +2471,25 @@ ATRULE_PRELUDE_SYNTAXES: dict[str, str | None] = {
     '@supports-condition': None,
     '@view-transition': '',
     '@when': None,
-}
+})
 
-ATRULE_DESCRIPTORS: dict[str, dict[str, str]] = {
-    '@-webkit-keyframes': {
-    },
-    '@apply': {
-    },
-    '@charset': {
-    },
-    '@color-profile': {
+ATRULE_DESCRIPTORS: frozendict[str, frozendict[str, str]] = frozendict({
+    '@-webkit-keyframes': frozendict({
+    }),
+    '@apply': frozendict({
+    }),
+    '@charset': frozendict({
+    }),
+    '@color-profile': frozendict({
         'components': '<ident>#',
         'rendering-intent': 'relative-colorimetric | absolute-colorimetric | perceptual | saturation',
         'src': '<url>',
-    },
-    '@container': {
-    },
-    '@contents': {
-    },
-    '@counter-style': {
+    }),
+    '@container': frozendict({
+    }),
+    '@contents': frozendict({
+    }),
+    '@counter-style': frozendict({
         'additive-symbols': '[ <integer [0,∞]> && <symbol> ]#',
         'fallback': '<counter-style-name>',
         'negative': '<symbol> <symbol>?',
@@ -2502,14 +2500,14 @@ ATRULE_DESCRIPTORS: dict[str, dict[str, str]] = {
         'suffix': '<symbol>',
         'symbols': '<symbol>+',
         'system': 'cyclic | numeric | alphabetic | symbolic | additive | [fixed <integer>?] | [ extends <counter-style-name> ]',
-    },
-    '@custom-media': {
-    },
-    '@custom-selector': {
-    },
-    '@else': {
-    },
-    '@font-face': {
+    }),
+    '@custom-media': frozendict({
+    }),
+    '@custom-selector': frozendict({
+    }),
+    '@else': frozendict({
+    }),
+    '@font-face': frozendict({
         'ascent-override': '[ normal | <percentage [0,∞]> ]{1,2}',
         'descent-override': '[ normal | <percentage [0,∞]> ]{1,2}',
         'font-display': 'auto | block | swap | fallback | optional',
@@ -2531,62 +2529,62 @@ ATRULE_DESCRIPTORS: dict[str, dict[str, str]] = {
         'superscript-position-override': '[ normal | from-font | <percentage> ]{1,2}',
         'superscript-size-override': '[ normal | from-font | <percentage [0,∞]> ]{1,2}',
         'unicode-range': '<urange>#',
-    },
-    '@font-feature-values': {
+    }),
+    '@font-feature-values': frozendict({
         'font-display': 'auto | block | swap | fallback | optional',
-    },
-    '@font-palette-values': {
+    }),
+    '@font-palette-values': frozendict({
         'base-palette': 'light | dark | <integer [0,∞]>',
         'font-family': '<font-family-name>#',
         'override-colors': '[ <integer [0,∞]> <color> ]#',
-    },
-    '@function': {
+    }),
+    '@function': frozendict({
         'result': '<declaration-value>?',
-    },
-    '@import': {
-    },
-    '@keyframes': {
-    },
-    '@layer': {
-    },
-    '@location': {
-    },
-    '@media': {
-    },
-    '@mixin': {
-    },
-    '@namespace': {
-    },
-    '@navigation': {
-    },
-    '@page': {
+    }),
+    '@import': frozendict({
+    }),
+    '@keyframes': frozendict({
+    }),
+    '@layer': frozendict({
+    }),
+    '@location': frozendict({
+    }),
+    '@media': frozendict({
+    }),
+    '@mixin': frozendict({
+    }),
+    '@namespace': frozendict({
+    }),
+    '@navigation': frozendict({
+    }),
+    '@page': frozendict({
         'bleed': 'auto | <length>',
         'marks': 'none | [ crop || cross ]',
         'page-margin-safety': 'none | clamp | add',
         'page-orientation': 'upright | rotate-left | rotate-right',
         'size': '<length [0,∞]>{1,2} | auto | [ <page-size> || [ portrait | landscape ] ]',
-    },
-    '@position-try': {
-    },
-    '@private': {
-    },
-    '@property': {
+    }),
+    '@position-try': frozendict({
+    }),
+    '@private': frozendict({
+    }),
+    '@property': frozendict({
         'inherits': 'true | false',
         'initial-value': '<declaration-value>?',
         'syntax': '<string>',
-    },
-    '@scope': {
-    },
-    '@starting-style': {
-    },
-    '@supports': {
-    },
-    '@supports-condition': {
-    },
-    '@view-transition': {
+    }),
+    '@scope': frozendict({
+    }),
+    '@starting-style': frozendict({
+    }),
+    '@supports': frozendict({
+    }),
+    '@supports-condition': frozendict({
+    }),
+    '@view-transition': frozendict({
         'navigation': 'auto | none',
         'types': 'none | <view-transition-type>+',
-    },
-    '@when': {
-    },
-}
+    }),
+    '@when': frozendict({
+    }),
+})

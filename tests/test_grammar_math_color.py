@@ -1,7 +1,5 @@
 """Unit tests for CSS math functions, calc() simplification, anchor positioning, and relative colors."""
 
-from __future__ import annotations
-
 import pytest
 
 from stixis import (

@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """Generate `src/stixis/_generated/{units,specs,types}.py` from `@webref/css` and `codegen/spec_patches.toml`."""
 
-from __future__ import annotations
-
 import argparse
 import json
 import re
 import sys
 import tomllib
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -422,8 +421,8 @@ def load_and_merge_specs(
 
 def find_unresolved_refs(
     node: ValueNode,
-    properties: dict[str, str],
-    values: dict[str, str],
+    properties: Mapping[str, str],
+    values: Mapping[str, str],
     visited: set[tuple[str, bool]] | None = None,
 ) -> list[str]:
     """Return a sorted list of unresolved `<type>` or `<'prop'>` references in `node`."""
@@ -600,8 +599,6 @@ def format_units_py(units_by_type: dict[str, set[str]]) -> str:
     lines = [
         '"""Auto-generated CSS unit tables extracted from `@webref/css`."""',
         "",
-        "from __future__ import annotations",
-        "",
     ]
     const_names = {
         "<length>": "LENGTH_UNITS",
@@ -621,19 +618,19 @@ def format_units_py(units_by_type: dict[str, set[str]]) -> str:
     lines.extend(
         [
             "",
-            "UNITS_BY_TYPE: dict[str, frozenset[str]] = {",
+            "UNITS_BY_TYPE: frozendict[str, frozenset[str]] = frozendict({",
         ]
     )
     for type_key, const_name in const_names.items():
         lines.append(f"    {type_key!r}: {const_name},")
     lines.extend(
         [
-            "}",
+            "})",
             "",
-            "LOWER_TO_CANONICAL_UNIT: dict[str, dict[str, str]] = {",
-            "    type_name: {u.lower(): u for u in units}",
+            "LOWER_TO_CANONICAL_UNIT: frozendict[str, frozendict[str, str]] = frozendict({",
+            "    type_name: frozendict({u.lower(): u for u in units})",
             "    for type_name, units in UNITS_BY_TYPE.items()",
-            "}",
+            "})",
             "",
         ]
     )
@@ -668,20 +665,18 @@ def format_specs_py(
     lines = [
         '"""Auto-generated W3C `@webref/css` property, at-rule, descriptor, and value syntax tables."""',
         "",
-        "from __future__ import annotations",
-        "",
         f"DEFAULT_MIN_ENGINES: int = {default_min_engines}",
         f"ALWAYS_ALLOWED_PROPERTIES: frozenset[str] = frozenset({{{', '.join(repr(p) for p in allow_props)}}})",
         "",
-        "PROPERTY_ENGINE_COUNTS: dict[str, int] = {",
+        "PROPERTY_ENGINE_COUNTS: frozendict[str, int] = frozendict({",
     ]
     for k in sorted(properties):
         lines.append(f"    {k!r}: {engine_counts.get(k, 0)},")
     lines.extend(
         [
-            "}",
+            "})",
             "",
-            "RELATIVE_COLOR_CHANNEL_KEYWORDS: dict[str, frozenset[str]] = {",
+            "RELATIVE_COLOR_CHANNEL_KEYWORDS: frozendict[str, frozenset[str]] = frozendict({",
         ]
     )
     for k in sorted(relative_color_channels):
@@ -690,45 +685,45 @@ def format_specs_py(
         lines.append(f"    {k!r}: frozenset({{{chs_str}}}),")
     lines.extend(
         [
-            "}",
+            "})",
             "",
-            "VALUE_SYNTAXES: dict[str, str] = {",
+            "VALUE_SYNTAXES: frozendict[str, str] = frozendict({",
         ]
     )
     for k in sorted(values):
         lines.append(f"    {k!r}: {values[k]!r},")
     lines.extend(
         [
-            "}",
+            "})",
             "",
-            "PROPERTY_SYNTAXES: dict[str, str] = {",
+            "PROPERTY_SYNTAXES: frozendict[str, str] = frozendict({",
         ]
     )
     for k in sorted(properties):
         lines.append(f"    {k!r}: {properties[k]!r},")
     lines.extend(
         [
-            "}",
+            "})",
             "",
-            "ATRULE_PRELUDE_SYNTAXES: dict[str, str | None] = {",
+            "ATRULE_PRELUDE_SYNTAXES: frozendict[str, str | None] = frozendict({",
         ]
     )
     for k in sorted(atrules):
         lines.append(f"    {k!r}: {atrules[k]['prelude']!r},")
     lines.extend(
         [
-            "}",
+            "})",
             "",
-            "ATRULE_DESCRIPTORS: dict[str, dict[str, str]] = {",
+            "ATRULE_DESCRIPTORS: frozendict[str, frozendict[str, str]] = frozendict({",
         ]
     )
     for k in sorted(atrules):
         descs = atrules[k]["descriptors"]
-        lines.append(f"    {k!r}: {{")
+        lines.append(f"    {k!r}: frozendict({{")
         for dk in sorted(descs):
             lines.append(f"        {dk!r}: {descs[dk]!r},")
-        lines.append("    },")
-    lines.extend(["}", ""])
+        lines.append("    }),")
+    lines.extend(["})", ""])
     return "\n".join(lines)
 
 
@@ -739,8 +734,6 @@ def format_types_py(
 ) -> str:
     lines = [
         '"""Auto-generated `TypedDict` and `Literal` type definitions for `@font-face` and CSS properties."""',
-        "",
-        "from __future__ import annotations",
         "",
         "from collections.abc import Mapping, Sequence",
         "from typing import Any, Literal, TypedDict",

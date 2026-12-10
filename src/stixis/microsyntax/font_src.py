@@ -1,7 +1,5 @@
 """`@font-face` `src` (`<font-src-list>`) serialization and validation (`css-fonts-4` §4.3)."""
 
-from __future__ import annotations
-
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any

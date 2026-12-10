@@ -1,7 +1,5 @@
 """Property-based Hypothesis tests derived from `ValueNode` grammar trees and range bounds."""
 
-from __future__ import annotations
-
 import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st

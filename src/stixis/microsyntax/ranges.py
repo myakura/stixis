@@ -1,7 +1,5 @@
 """1-to-2 value range (`{1,2}`) serialization for variable font descriptors and properties."""
 
-from __future__ import annotations
-
 import math
 from collections.abc import Callable, Sequence
 from typing import Any
@@ -22,7 +20,7 @@ from stixis.values import (
 )
 
 ANGLE_UNITS: frozenset[str] = UNITS_BY_TYPE["<angle>"]
-ANGLE_UNITS_LOWER: dict[str, str] = LOWER_TO_CANONICAL_UNIT["<angle>"]
+ANGLE_UNITS_LOWER: frozendict[str, str] = LOWER_TO_CANONICAL_UNIT["<angle>"]
 
 FONT_WIDTH_KEYWORDS: frozenset[str] = frozenset(
     {

@@ -1,7 +1,5 @@
 """`<family-name>` and `<generic-family>` serialization and quoting (`css-fonts-4` §2.1 & WPT `font-family-serialization-001.html`)."""
 
-from __future__ import annotations
-
 import re
 from collections.abc import Sequence
 from typing import Any

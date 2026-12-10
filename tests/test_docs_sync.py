@@ -1,7 +1,5 @@
 """Unit tests verifying that README.md and skills/stixis/SKILL.md stay in sync with the public API."""
 
-from __future__ import annotations
-
 import subprocess
 import sys
 from pathlib import Path

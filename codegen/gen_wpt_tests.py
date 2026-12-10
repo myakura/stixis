@@ -6,8 +6,6 @@ Usage:
     uv run python codegen/gen_wpt_tests.py --check
 """
 
-from __future__ import annotations
-
 import argparse
 import re
 import sys
@@ -498,8 +496,6 @@ def _render_urange_test_file(
     lines = [
         '"""Auto-generated WPT `<urange>` parsing tests from `css-syntax/urange-parsing.html`. DO NOT EDIT."""',
         "",
-        "from __future__ import annotations",
-        "",
         "import pytest",
         "",
         "from stixis import StixisError, canonicalize, format_urange, parse_urange",
@@ -543,8 +539,6 @@ def _render_font_family_test_file(cases: list[tuple[str, str]]) -> str:
     lines = [
         '"""Auto-generated WPT `font-family` serialization tests from `cssom/font-family-serialization-001.html`. DO NOT EDIT."""',
         "",
-        "from __future__ import annotations",
-        "",
         "import pytest",
         "",
         "from stixis import SerializationOptions, canonicalize",
@@ -578,8 +572,6 @@ def _render_font_face_test_file(
     xfail_v = xfail_valid or []
     lines = [
         '"""Auto-generated WPT `@font-face` descriptor tests from `css-fonts/parsing/font-face-*.html`. DO NOT EDIT."""',
-        "",
-        "from __future__ import annotations",
         "",
         "import pytest",
         "",
@@ -680,8 +672,6 @@ def _render_property_test_file(
     )
     lines = [
         f'"""{doc} DO NOT EDIT."""',
-        "",
-        "from __future__ import annotations",
         "",
         "import pytest",
         "",

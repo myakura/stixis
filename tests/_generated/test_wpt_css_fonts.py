@@ -1,7 +1,5 @@
 """Auto-generated WPT `css-fonts/parsing/*-{valid,invalid}.html` tests. DO NOT EDIT."""
 
-from __future__ import annotations
-
 import pytest
 
 from stixis import SerializationOptions, StixisError, canonicalize

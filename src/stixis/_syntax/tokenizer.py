@@ -1,7 +1,5 @@
 """CSS Syntax Level 3 tokenizer (`css-syntax-3` §4)."""
 
-from __future__ import annotations
-
 import math
 from dataclasses import dataclass, field
 

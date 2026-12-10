@@ -1,7 +1,5 @@
 """CSS math-function (`<calc-sum>`, `calc(...)`, `min(...)`, `max(...)`, `clamp(...)`, etc.) parsing and simplification (`css-values-4` §10)."""
 
-from __future__ import annotations
-
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -58,11 +56,9 @@ CALC_VALUE_FUNCTIONS: frozenset[str] = frozenset(
 )
 CALC_KEYWORDS: frozenset[str] = frozenset({"e", "pi", "infinity", "-infinity", "nan"})
 ROUNDING_STRATEGY_KEYWORDS: frozenset[str] = frozenset({"nearest", "up", "down", "to-zero"})
-ALL_LOWER_TO_CANONICAL_UNIT: dict[str, str] = {
-    u_low: u_canon
-    for unit_map in LOWER_TO_CANONICAL_UNIT.values()
-    for u_low, u_canon in unit_map.items()
-}
+ALL_LOWER_TO_CANONICAL_UNIT: frozendict[str, str] = frozendict(
+    {**unit_map for unit_map in LOWER_TO_CANONICAL_UNIT.values()}
+)
 
 
 def _consume_balanced_group(

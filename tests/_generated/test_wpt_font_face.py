@@ -1,7 +1,5 @@
 """Auto-generated WPT `@font-face` descriptor tests from `css-fonts/parsing/font-face-*.html`. DO NOT EDIT."""
 
-from __future__ import annotations
-
 import pytest
 
 from stixis import FontFace, SerializationOptions, StixisError, canonicalize

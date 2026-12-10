@@ -1,7 +1,5 @@
 """Exceptions raised by Stixis during CSS tokenization, validation, and serialization."""
 
-from __future__ import annotations
-
 from typing import Any
 
 

@@ -1,7 +1,5 @@
 """Stixis: Spec-driven general-purpose CSS serializer and validator for Python 3.15+."""
 
-from __future__ import annotations
-
 import importlib.metadata
 
 from stixis._generated.types import (

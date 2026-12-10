@@ -1,7 +1,5 @@
 """Unit tests for structured value wrappers, SerializationOptions, microsyntaxes, and top-level API."""
 
-from __future__ import annotations
-
 from typing import Any, cast, get_args
 
 import pytest

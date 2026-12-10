@@ -1,7 +1,5 @@
 """Immutable, eagerly-validated CSS rule and stylesheet AST nodes (`StyleRule`, `AtRule`, `FontFace`, `StyleSheet`)."""
 
-from __future__ import annotations
-
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from string.templatelib import Interpolation, Template, convert
