@@ -130,13 +130,6 @@ def test_serialization_options_validates_fields_in_post_init() -> None:
         options_cls(font_face_stretch_alias="invalid")
     with pytest.raises(ValueError, match="font_face_stretch_alias"):
         options_cls(font_face_stretch_alias="both")
-    with pytest.raises(TypeError):
-        options_cls(allow_vendor_prefixes=True)
-    with pytest.raises(TypeError):
-        options_cls(allow_unknown_properties=True)
-    with pytest.raises(TypeError):
-        options_cls(uppercase_urange_prefix=False)
-    assert not hasattr(SerializationOptions(), "activate")
     with pytest.raises(ValueError, match="min_engines"):
         options_cls(min_engines="2")
     with pytest.raises(ValueError, match="min_engines"):

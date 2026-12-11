@@ -1,11 +1,11 @@
 """CSS math-function (`<calc-sum>`, `calc(...)`, `min(...)`, `max(...)`, `clamp(...)`, etc.) parsing and simplification (`css-values-4` §10)."""
 
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from stixis._generated.units import LOWER_TO_CANONICAL_UNIT
-from stixis._grammar.vds import ValueNode
+from stixis._grammar.targets import lookup_value_node
 from stixis._syntax.serialize import (
     format_token_sequence,
     serialize_ident,
@@ -418,7 +418,6 @@ def _parse_calc_value_node(
     *,
     extra_keywords: frozenset[str] = frozenset(),
     extra_functions: frozenset[str] = frozenset(),
-    specs_lookup: Callable[[str, bool], ValueNode | None] | None = None,
     options: SerializationOptions = DEFAULT_OPTIONS,
 ) -> tuple[_CalcNode, int] | None:
     """Parse `<calc-value> = <number> | <dimension> | <percentage> | <calc-keyword> | ( <calc-sum> )`."""
@@ -454,7 +453,6 @@ def _parse_calc_value_node(
             inner_toks,
             extra_keywords=extra_keywords,
             extra_functions=extra_functions,
-            specs_lookup=specs_lookup,
             options=options,
         )
         if inner_node is None:
@@ -477,7 +475,6 @@ def _parse_calc_value_node(
                 args[0],
                 extra_keywords=extra_keywords,
                 extra_functions=extra_functions,
-                specs_lookup=specs_lookup,
                 options=options,
             )
             if inner_node is None:
@@ -489,22 +486,19 @@ def _parse_calc_value_node(
                 pos,
                 extra_keywords=extra_keywords,
                 extra_functions=extra_functions,
-                specs_lookup=specs_lookup,
                 options=options,
             )
             if math_res is None:
                 return None
             return _CalcAtom(math_res[0]), math_res[1]
-        if (
-            fn_low in CALC_VALUE_FUNCTIONS or fn_low in extra_functions
-        ) and specs_lookup is not None:
+        if fn_low in CALC_VALUE_FUNCTIONS or fn_low in extra_functions:
             grouped = _consume_balanced_group(tokens, pos + 1, ")")
             if grouped is None:
                 return None
             inner_toks, next_pos = grouped
             if any(t.kind == "semicolon" for t in inner_toks):
                 return None
-            fn_node = specs_lookup(f"<{fn_low}()>", False)
+            fn_node = lookup_value_node(f"<{fn_low}()>", False)
             if fn_node is None:
                 return None
             from stixis._grammar.matcher import _TokenMatcher
@@ -512,7 +506,6 @@ def _parse_calc_value_node(
             slice_toks = [t for t in tokens[pos:next_pos] if t.kind != "whitespace"]
             sub = _TokenMatcher(
                 slice_toks,
-                specs_lookup,
                 options,
                 calc_context_keywords=extra_keywords,
                 calc_context_functions=extra_functions,
@@ -540,7 +533,6 @@ def _parse_calc_product_node(
     *,
     extra_keywords: frozenset[str] = frozenset(),
     extra_functions: frozenset[str] = frozenset(),
-    specs_lookup: Callable[[str, bool], ValueNode | None] | None = None,
     options: SerializationOptions = DEFAULT_OPTIONS,
 ) -> tuple[_CalcNode, int] | None:
     """Parse `<calc-product> = <calc-value> [ [ '*' | '/' ] <calc-value> ]*`."""
@@ -549,7 +541,6 @@ def _parse_calc_product_node(
         pos,
         extra_keywords=extra_keywords,
         extra_functions=extra_functions,
-        specs_lookup=specs_lookup,
         options=options,
     )
     if first is None:
@@ -563,7 +554,6 @@ def _parse_calc_product_node(
             cur + 1,
             extra_keywords=extra_keywords,
             extra_functions=extra_functions,
-            specs_lookup=specs_lookup,
             options=options,
         )
         if rhs is None:
@@ -584,7 +574,6 @@ def _parse_calc_sum_node(
     *,
     extra_keywords: frozenset[str] = frozenset(),
     extra_functions: frozenset[str] = frozenset(),
-    specs_lookup: Callable[[str, bool], ValueNode | None] | None = None,
     options: SerializationOptions = DEFAULT_OPTIONS,
 ) -> tuple[_CalcNode, int] | None:
     """Parse `<calc-sum> = <calc-product> [ [ '+' | '-' ] <calc-product> ]*` requiring whitespace around `+` and `-`."""
@@ -593,7 +582,6 @@ def _parse_calc_sum_node(
         pos,
         extra_keywords=extra_keywords,
         extra_functions=extra_functions,
-        specs_lookup=specs_lookup,
         options=options,
     )
     if first is None:
@@ -612,7 +600,6 @@ def _parse_calc_sum_node(
             cur + 1,
             extra_keywords=extra_keywords,
             extra_functions=extra_functions,
-            specs_lookup=specs_lookup,
             options=options,
         )
         if rhs is None:
@@ -632,7 +619,6 @@ def _parse_full_calc_sum_node(
     *,
     extra_keywords: frozenset[str] = frozenset(),
     extra_functions: frozenset[str] = frozenset(),
-    specs_lookup: Callable[[str, bool], ValueNode | None] | None = None,
     options: SerializationOptions = DEFAULT_OPTIONS,
 ) -> _CalcNode | None:
     non_ws = [t for t in tokens if t.kind != "whitespace"]
@@ -643,7 +629,6 @@ def _parse_full_calc_sum_node(
         0,
         extra_keywords=extra_keywords,
         extra_functions=extra_functions,
-        specs_lookup=specs_lookup,
         options=options,
     )
     if res is None or res[1] != len(non_ws):
@@ -657,7 +642,6 @@ def _parse_calc_sum(
     *,
     extra_keywords: frozenset[str] = frozenset(),
     extra_functions: frozenset[str] = frozenset(),
-    specs_lookup: Callable[[str, bool], ValueNode | None] | None = None,
     options: SerializationOptions = DEFAULT_OPTIONS,
 ) -> tuple[str, int] | None:
     """Parse and simplify `<calc-sum>` into canonical CSSOM string."""
@@ -666,7 +650,6 @@ def _parse_calc_sum(
         pos,
         extra_keywords=extra_keywords,
         extra_functions=extra_functions,
-        specs_lookup=specs_lookup,
         options=options,
     )
     if res is None:
@@ -679,14 +662,12 @@ def _parse_full_calc_sum(
     *,
     extra_keywords: frozenset[str] = frozenset(),
     extra_functions: frozenset[str] = frozenset(),
-    specs_lookup: Callable[[str, bool], ValueNode | None] | None = None,
     options: SerializationOptions = DEFAULT_OPTIONS,
 ) -> str | None:
     node = _parse_full_calc_sum_node(
         tokens,
         extra_keywords=extra_keywords,
         extra_functions=extra_functions,
-        specs_lookup=specs_lookup,
         options=options,
     )
     if node is None:
@@ -700,7 +681,6 @@ def _is_math_function_token(
     *,
     extra_keywords: frozenset[str] = frozenset(),
     extra_functions: frozenset[str] = frozenset(),
-    specs_lookup: Callable[[str, bool], ValueNode | None] | None = None,
     options: SerializationOptions = DEFAULT_OPTIONS,
 ) -> tuple[str, int] | None:
     """If `tokens[pos]` starts a valid CSS math function (`calc(...)`, `min(...)`, etc.), return `(serialized, next_pos)`."""
@@ -750,7 +730,6 @@ def _is_math_function_token(
             args[0],
             extra_keywords=extra_keywords,
             extra_functions=extra_functions,
-            specs_lookup=specs_lookup,
             options=options,
         )
         if s is None:
@@ -762,7 +741,6 @@ def _is_math_function_token(
                 arg,
                 extra_keywords=extra_keywords,
                 extra_functions=extra_functions,
-                specs_lookup=specs_lookup,
                 options=options,
             )
             if s is None:
@@ -776,7 +754,6 @@ def _is_math_function_token(
                 arg,
                 extra_keywords=extra_keywords,
                 extra_functions=extra_functions,
-                specs_lookup=specs_lookup,
                 options=options,
             )
             if s is None:
@@ -790,7 +767,6 @@ def _is_math_function_token(
                 arg,
                 extra_keywords=extra_keywords,
                 extra_functions=extra_functions,
-                specs_lookup=specs_lookup,
                 options=options,
             )
             if s is None:
@@ -812,7 +788,6 @@ def _is_math_function_token(
                     arg,
                     extra_keywords=extra_keywords,
                     extra_functions=extra_functions,
-                    specs_lookup=specs_lookup,
                     options=options,
                 )
                 if s is None:
@@ -836,7 +811,6 @@ def _is_math_function_token(
                 arg,
                 extra_keywords=extra_keywords,
                 extra_functions=extra_functions,
-                specs_lookup=specs_lookup,
                 options=options,
             )
             if s is None:
@@ -853,7 +827,6 @@ def _is_math_function_token(
                 args[0],
                 extra_keywords=size_keywords,
                 extra_functions=extra_functions,
-                specs_lookup=specs_lookup,
                 options=options,
             )
             if s0 is None:
@@ -864,7 +837,6 @@ def _is_math_function_token(
                 args[1],
                 extra_keywords=size_keywords,
                 extra_functions=extra_functions,
-                specs_lookup=specs_lookup,
                 options=options,
             )
             if s1 is None:

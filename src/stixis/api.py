@@ -3,7 +3,7 @@
 from typing import Any
 
 from stixis._grammar.matcher import evaluate_canonicalize, evaluate_serialize_value
-from stixis._grammar.targets import lookup_value_node, resolve_target_syntax
+from stixis._grammar.targets import resolve_target_syntax
 from stixis.options import SerializationOptions, current_options
 
 __all__ = [
@@ -29,7 +29,6 @@ def serialize_value(
         syntax,
         node,
         value,
-        specs_lookup=lookup_value_node,
         at_rule=norm_at,
         options=opts,
     )
@@ -52,7 +51,6 @@ def canonicalize(
         syntax,
         node,
         css_text,
-        specs_lookup=lookup_value_node,
         at_rule=norm_at,
         options=opts,
     )

@@ -307,13 +307,11 @@ def test_bcd_shipping_unprefixed_filter_and_support_promotion(tmp_path: Path) ->
     assert any("`hanging-punctuation`: 1 -> 2 engines" in s for s in report.support_changes)
     assert report.wpt_files_changed
     assert (
-        0
-        < report.wpt_counts_new["css_properties_cases"]
-        < report.wpt_counts_old["css_properties_cases"]
+        0 < report.wpt_counts_new.css_properties_cases < report.wpt_counts_old.css_properties_cases
     )
     assert (
-        report.wpt_counts_new["css_properties_skipped_disabled"]
-        > report.wpt_counts_old["css_properties_skipped_disabled"]
+        report.wpt_counts_new.css_properties_skipped_disabled
+        > report.wpt_counts_old.css_properties_skipped_disabled
     )
 
     fonts_suite_3 = gen_wpt_tests.extract_css_fonts_property_suite(
@@ -416,7 +414,6 @@ def test_tokenize_vds_preserves_nested_parameterized_nonterminals() -> None:
 def test_singular_urange_and_baseline_grammar_patches() -> None:
     """Issue #100: singular `<urange>`, non-zero position `<urange>` matching, and 4 baseline grammar patches."""
     from stixis._grammar.matcher import evaluate_canonicalize
-    from stixis._grammar.targets import lookup_value_node
     from stixis._grammar.vds import compile_value_syntax
 
     assert canonicalize("<urange>", "u+0041") == "U+41"
@@ -454,7 +451,6 @@ def test_singular_urange_and_baseline_grammar_patches() -> None:
             seq_syn,
             seq_node,
             "range u+0041-005a 2",
-            specs_lookup=lookup_value_node,
         )
         == "range U+41-5A 2"
     )
@@ -465,7 +461,6 @@ def test_singular_urange_and_baseline_grammar_patches() -> None:
                 seq_syn,
                 seq_node,
                 bad_seq,
-                specs_lookup=lookup_value_node,
             )
 
     fn_syn = "fn( <urange> , <urange> )"
@@ -476,7 +471,6 @@ def test_singular_urange_and_baseline_grammar_patches() -> None:
             fn_syn,
             fn_node,
             "fn(u/**/+/**/a/**/?, u+3040-309f)",
-            specs_lookup=lookup_value_node,
         )
         == "fn(U+A0-AF, U+3040-309F)"
     )

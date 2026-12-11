@@ -68,12 +68,24 @@ class FontFaceSuiteExtraction:
 
 
 @dataclass(frozen=True, slots=True)
+class SkippedPropertyCounts:
+    """Counts of WPT property test cases skipped due to missing or unshipped properties."""
+
+    disabled_min_engines: int = 0
+    unknown_property: int = 0
+
+    @property
+    def total(self) -> int:
+        return self.disabled_min_engines + self.unknown_property
+
+
+@dataclass(frozen=True, slots=True)
 class PropertySuiteExtraction:
     valid: list[tuple[str, str, str]]
     invalid: list[tuple[str, str]]
     xfail_valid: list[tuple[str, str, str | tuple[str, ...], str]]
     xfail_invalid: list[tuple[str, str, str]]
-    skipped_counts: dict[str, int]
+    skipped_counts: SkippedPropertyCounts
 
 
 @dataclass(frozen=True, slots=True)
@@ -368,10 +380,8 @@ def _evaluate_property_html_files(
     invalid: list[tuple[str, str]] = []
     xfail_valid: list[tuple[str, str, str | tuple[str, ...], str]] = []
     xfail_invalid: list[tuple[str, str, str]] = []
-    skipped_counts: dict[str, int] = {
-        "disabled_min_engines": 0,
-        "unknown_property": 0,
-    }
+    disabled_min_engines = 0
+    unknown_property = 0
 
     for html_file in html_files:
         raw_text = html_file.read_text(encoding="utf-8", errors="ignore")
@@ -383,10 +393,10 @@ def _evaluate_property_html_files(
         for m in _VALID_CALL_RE.finditer(text):
             prop = m.group(2)
             if prop not in PROPERTY_SYNTAXES:
-                skipped_counts["unknown_property"] += 1
+                unknown_property += 1
                 continue
             if not is_property_enabled(prop, opts):
-                skipped_counts["disabled_min_engines"] += 1
+                disabled_min_engines += 1
                 continue
             val = _unescape_js_string(m.group(4))
             if m.group(6) is not None:
@@ -412,9 +422,9 @@ def _evaluate_property_html_files(
         if html_file.name in _RELATIVE_COLOR_WPT_FILES:
             prop = "color"
             if prop not in PROPERTY_SYNTAXES:
-                skipped_counts["unknown_property"] += 1
+                unknown_property += 1
             elif not is_property_enabled(prop, opts):
-                skipped_counts["disabled_min_engines"] += 1
+                disabled_min_engines += 1
             else:
                 for m in _FUZZY_VALID_COLOR_CALL_RE.finditer(text):
                     val = _unescape_js_string(m.group(2))
@@ -438,10 +448,10 @@ def _evaluate_property_html_files(
         for m in invalid_re.finditer(text):
             prop = m.group(2)
             if prop not in PROPERTY_SYNTAXES:
-                skipped_counts["unknown_property"] += 1
+                unknown_property += 1
                 continue
             if not is_property_enabled(prop, opts):
-                skipped_counts["disabled_min_engines"] += 1
+                disabled_min_engines += 1
                 continue
             val = _unescape_js_string(m.group(4))
             try:
@@ -456,7 +466,10 @@ def _evaluate_property_html_files(
         invalid=invalid,
         xfail_valid=xfail_valid,
         xfail_invalid=xfail_invalid,
-        skipped_counts=skipped_counts,
+        skipped_counts=SkippedPropertyCounts(
+            disabled_min_engines=disabled_min_engines,
+            unknown_property=unknown_property,
+        ),
     )
 
 
@@ -660,11 +673,11 @@ def _render_property_test_file(
     min_engines: int | None = None,
     xfail_valid: list[tuple[str, str, str | tuple[str, ...], str]] | None = None,
     xfail_invalid: list[tuple[str, str, str]] | None = None,
-    skipped_counts: dict[str, int] | None = None,
+    skipped_counts: SkippedPropertyCounts | None = None,
 ) -> str:
     xfail_v = xfail_valid or []
     xfail_i = xfail_invalid or []
-    skips = skipped_counts or {"disabled_min_engines": 0, "unknown_property": 0}
+    skips = skipped_counts or SkippedPropertyCounts()
     opts_expr = (
         "SerializationOptions.cssom()"
         if min_engines is None
@@ -703,8 +716,8 @@ def _render_property_test_file(
     lines.append(")")
     lines.append("")
     lines.append("SKIPPED_PROPERTY_COUNTS: dict[str, int] = {")
-    for key, count in sorted(skips.items()):
-        lines.append(f"    {key!r}: {count},")
+    lines.append(f"    'disabled_min_engines': {skips.disabled_min_engines},")
+    lines.append(f"    'unknown_property': {skips.unknown_property},")
     lines.append("}")
     lines.append("")
     lines.append("")
@@ -900,9 +913,7 @@ def main(argv: list[str] | None = None) -> int:
         + len(broad_suite.xfail_valid)
         + len(broad_suite.xfail_invalid)
     )
-    total_skipped = sum(fonts_suite.skipped_counts.values()) + sum(
-        broad_suite.skipped_counts.values()
-    )
+    total_skipped = fonts_suite.skipped_counts.total + broad_suite.skipped_counts.total
 
     if args.check:
         diffs: list[str] = []

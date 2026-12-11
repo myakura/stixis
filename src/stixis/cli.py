@@ -4,7 +4,8 @@ import argparse
 import json
 import sys
 from collections.abc import Sequence
-from typing import Any, NoReturn
+from dataclasses import dataclass
+from typing import Any, ClassVar, NoReturn
 
 from stixis._generated import specs as _specs
 from stixis._generated.specs import (
@@ -33,7 +34,92 @@ class _StixisArgumentParser(argparse.ArgumentParser):
         raise SystemExit(EXIT_USAGE_ERROR)
 
 
-def _describe_python_inputs(name: str, syntax: str) -> list[str]:
+@dataclass(frozen=True, slots=True)
+class _AtRuleInspectInfo:
+    kind: ClassVar[str] = "at-rule"
+    name: str
+    prelude_syntax: str | None
+    descriptors: frozendict[str, str]
+
+    def to_json_dict(self) -> dict[str, Any]:
+        return {
+            "kind": self.kind,
+            "name": self.name,
+            "prelude_syntax": self.prelude_syntax,
+            "descriptors": dict(self.descriptors),
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class _DescriptorInspectInfo:
+    kind: ClassVar[str] = "descriptor"
+    name: str
+    at_rule: str
+    python_key: str
+    syntax: str
+    python_inputs: tuple[str, ...]
+    all_at_rules: tuple[str, ...] | None = None
+
+    def to_json_dict(self) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "kind": self.kind,
+            "name": self.name,
+            "at_rule": self.at_rule,
+        }
+        if self.all_at_rules is not None:
+            payload["all_at_rules"] = list(self.all_at_rules)
+        payload["python_key"] = self.python_key
+        payload["syntax"] = self.syntax
+        payload["python_inputs"] = list(self.python_inputs)
+        return payload
+
+
+@dataclass(frozen=True, slots=True)
+class _TypeInspectInfo:
+    kind: ClassVar[str] = "type"
+    name: str
+    syntax: str
+    python_inputs: tuple[str, ...]
+
+    def to_json_dict(self) -> dict[str, Any]:
+        return {
+            "kind": self.kind,
+            "name": self.name,
+            "syntax": self.syntax,
+            "python_inputs": list(self.python_inputs),
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class _PropertyInspectInfo:
+    kind: ClassVar[str] = "property"
+    name: str
+    python_key: str
+    syntax: str
+    engines: int
+    enabled_by_default: bool
+    also_descriptor_in: tuple[str, ...]
+    python_inputs: tuple[str, ...]
+
+    def to_json_dict(self) -> dict[str, Any]:
+        return {
+            "kind": self.kind,
+            "name": self.name,
+            "python_key": self.python_key,
+            "syntax": self.syntax,
+            "engines": self.engines,
+            "enabled_by_default": self.enabled_by_default,
+            "also_descriptor_in": list(self.also_descriptor_in),
+            "python_inputs": list(self.python_inputs),
+        }
+
+
+type _InspectInfo = (
+    _AtRuleInspectInfo | _DescriptorInspectInfo | _TypeInspectInfo | _PropertyInspectInfo
+)
+
+
+def _describe_python_inputs(name: str, syntax: str) -> tuple[str, ...]:
     """Return concise descriptions of accepted Python input types for `name`."""
     hints: list[str] = ["str"]
     if name in ("unicode-range", "<urange>"):
@@ -67,10 +153,10 @@ def _describe_python_inputs(name: str, syntax: str) -> list[str]:
         hints.append("int | float | Dimension | Percentage")
     if "#" in syntax or "+" in syntax:
         hints.append("list[...] | tuple[...]")
-    return hints
+    return tuple(hints)
 
 
-def _lookup_bare_descriptor(norm: str) -> dict[str, Any] | None:
+def _lookup_bare_descriptor(norm: str) -> _DescriptorInspectInfo | None:
     matching_at = [
         (at_name, descs[norm])
         for at_name, descs in sorted(ATRULE_DESCRIPTORS.items())
@@ -79,18 +165,17 @@ def _lookup_bare_descriptor(norm: str) -> dict[str, Any] | None:
     if not matching_at:
         return None
     at_name, desc_syn = matching_at[0]
-    return {
-        "kind": "descriptor",
-        "name": norm,
-        "at_rule": at_name,
-        "all_at_rules": [a for a, _ in matching_at],
-        "python_key": norm.replace("-", "_"),
-        "syntax": desc_syn,
-        "python_inputs": _describe_python_inputs(norm, desc_syn),
-    }
+    return _DescriptorInspectInfo(
+        name=norm,
+        at_rule=at_name,
+        all_at_rules=tuple(a for a, _ in matching_at),
+        python_key=norm.replace("-", "_"),
+        syntax=desc_syn,
+        python_inputs=_describe_python_inputs(norm, desc_syn),
+    )
 
 
-def _inspect_target(raw_target: str, *, at_rule: str | None = None) -> dict[str, Any] | None:
+def _inspect_target(raw_target: str, *, at_rule: str | None = None) -> _InspectInfo | None:
     target = raw_target.strip()
     if not target:
         return None
@@ -101,12 +186,11 @@ def _inspect_target(raw_target: str, *, at_rule: str | None = None) -> dict[str,
             return None
         descs = ATRULE_DESCRIPTORS.get(norm_at, {})
         prelude = ATRULE_PRELUDE_SYNTAXES.get(norm_at)
-        return {
-            "kind": "at-rule",
-            "name": norm_at,
-            "prelude_syntax": prelude,
-            "descriptors": dict(sorted(descs.items())),
-        }
+        return _AtRuleInspectInfo(
+            name=norm_at,
+            prelude_syntax=prelude,
+            descriptors=frozendict(sorted(descs.items())),
+        )
 
     try:
         norm_name, norm_at, syn, _ = resolve_target_syntax(
@@ -124,43 +208,39 @@ def _inspect_target(raw_target: str, *, at_rule: str | None = None) -> dict[str,
         return None
 
     if norm_at is not None:
-        return {
-            "kind": "descriptor",
-            "name": norm_name,
-            "at_rule": norm_at,
-            "python_key": norm_name.replace("-", "_"),
-            "syntax": syn,
-            "python_inputs": _describe_python_inputs(norm_name, syn),
-        }
+        return _DescriptorInspectInfo(
+            name=norm_name,
+            at_rule=norm_at,
+            python_key=norm_name.replace("-", "_"),
+            syntax=syn,
+            python_inputs=_describe_python_inputs(norm_name, syn),
+        )
 
     if norm_name.startswith("<") and norm_name.endswith(">"):
         if not target.startswith("<") and norm_name[1:-1] not in PROPERTY_SYNTAXES:
             desc_info = _lookup_bare_descriptor(norm_name[1:-1])
             if desc_info is not None:
                 return desc_info
-        return {
-            "kind": "type",
-            "name": norm_name,
-            "syntax": syn,
-            "python_inputs": _describe_python_inputs(norm_name, syn),
-        }
+        return _TypeInspectInfo(
+            name=norm_name,
+            syntax=syn,
+            python_inputs=_describe_python_inputs(norm_name, syn),
+        )
 
     if norm_name in PROPERTY_SYNTAXES:
         eng = _specs.PROPERTY_ENGINE_COUNTS.get(norm_name, 0)
-        also_in_at_rules = sorted(
-            at_name for at_name, descs in ATRULE_DESCRIPTORS.items() if norm_name in descs
+        also_in_at_rules = tuple(
+            sorted(at_name for at_name, descs in ATRULE_DESCRIPTORS.items() if norm_name in descs)
         )
-        return {
-            "kind": "property",
-            "name": norm_name,
-            "python_key": norm_name.replace("-", "_"),
-            "syntax": syn,
-            "engines": eng,
-            "enabled_by_default": eng >= DEFAULT_MIN_ENGINES
-            or norm_name in ALWAYS_ALLOWED_PROPERTIES,
-            "also_descriptor_in": also_in_at_rules,
-            "python_inputs": _describe_python_inputs(norm_name, syn),
-        }
+        return _PropertyInspectInfo(
+            name=norm_name,
+            python_key=norm_name.replace("-", "_"),
+            syntax=syn,
+            engines=eng,
+            enabled_by_default=eng >= DEFAULT_MIN_ENGINES or norm_name in ALWAYS_ALLOWED_PROPERTIES,
+            also_descriptor_in=also_in_at_rules,
+            python_inputs=_describe_python_inputs(norm_name, syn),
+        )
 
     return None
 
@@ -173,40 +253,37 @@ def _run_inspect(args: argparse.Namespace) -> int:
         return EXIT_NOT_FOUND
 
     if args.json:
-        sys.stdout.write(json.dumps(info, ensure_ascii=False, indent=2) + "\n")
+        sys.stdout.write(json.dumps(info.to_json_dict(), ensure_ascii=False, indent=2) + "\n")
         return EXIT_OK
 
-    kind = info["kind"]
-    if kind == "at-rule":
-        sys.stdout.write(f"{info['name']} (at-rule)\n")
-        prelude = info.get("prelude_syntax")
-        if prelude:
-            sys.stdout.write(f"  prelude: {prelude}\n")
-        descs: dict[str, str] = info.get("descriptors", {})
-        if descs:
-            sys.stdout.write(f"  descriptors ({len(descs)}):\n")
-            for d_name, d_syn in descs.items():
+    if isinstance(info, _AtRuleInspectInfo):
+        sys.stdout.write(f"{info.name} (at-rule)\n")
+        if info.prelude_syntax:
+            sys.stdout.write(f"  prelude: {info.prelude_syntax}\n")
+        if info.descriptors:
+            sys.stdout.write(f"  descriptors ({len(info.descriptors)}):\n")
+            for d_name, d_syn in info.descriptors.items():
                 sys.stdout.write(f"    {d_name}: {d_syn}\n")
         return EXIT_OK
 
-    header = f"{info['name']} ({kind})"
-    if info.get("at_rule"):
-        header = f"{info['at_rule']}/{info['name']} ({kind})"
+    header = f"{info.name} ({info.kind})"
+    if isinstance(info, _DescriptorInspectInfo):
+        header = f"{info.at_rule}/{info.name} ({info.kind})"
     sys.stdout.write(f"{header}\n")
-    sys.stdout.write(f"  syntax: {info['syntax']}\n")
-    if info.get("python_key"):
-        sys.stdout.write(f"  python_key: {info['python_key']}\n")
-    if "engines" in info:
+    sys.stdout.write(f"  syntax: {info.syntax}\n")
+    if isinstance(info, (_DescriptorInspectInfo, _PropertyInspectInfo)):
+        sys.stdout.write(f"  python_key: {info.python_key}\n")
+    if isinstance(info, _PropertyInspectInfo):
         status_note = (
             "enabled"
-            if info["enabled_by_default"]
-            else f"disabled by default (requires min_engines<={info['engines']})"
+            if info.enabled_by_default
+            else f"disabled by default (requires min_engines<={info.engines})"
         )
-        sys.stdout.write(f"  engines: {info['engines']}/3 ({status_note})\n")
-    if info.get("also_descriptor_in"):
-        sys.stdout.write(f"  also_descriptor_in: {', '.join(info['also_descriptor_in'])}\n")
-    if info.get("python_inputs"):
-        sys.stdout.write(f"  python_inputs: {' | '.join(info['python_inputs'])}\n")
+        sys.stdout.write(f"  engines: {info.engines}/3 ({status_note})\n")
+        if info.also_descriptor_in:
+            sys.stdout.write(f"  also_descriptor_in: {', '.join(info.also_descriptor_in)}\n")
+    if info.python_inputs:
+        sys.stdout.write(f"  python_inputs: {' | '.join(info.python_inputs)}\n")
     return EXIT_OK
 
 
@@ -229,17 +306,17 @@ def _run_check(args: argparse.Namespace) -> int:
             is_custom_prop = False
 
     info = _inspect_target(target, at_rule=at_rule)
-    if not is_custom_prop and (info is None or info["kind"] == "at-rule"):
+    if not is_custom_prop and (info is None or isinstance(info, _AtRuleInspectInfo)):
         ctx = f" (in {at_rule})" if at_rule else ""
         sys.stderr.write(f"error: unknown CSS target {target!r}{ctx}\n")
         return EXIT_NOT_FOUND
 
     effective_target = target
     effective_at_rule = at_rule
-    if info is not None and info["kind"] == "descriptor":
-        effective_target = info["name"]
+    if isinstance(info, _DescriptorInspectInfo):
+        effective_target = info.name
         if effective_at_rule is None:
-            effective_at_rule = info.get("at_rule")
+            effective_at_rule = info.at_rule
 
     try:
         opts = SerializationOptions(min_engines=args.min_engines)

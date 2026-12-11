@@ -13,7 +13,7 @@ import json
 import subprocess
 import sys
 import tomllib
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -52,6 +52,30 @@ class WptFailure:
     actual_or_error: str
 
 
+@dataclass(frozen=True, slots=True)
+class UnitChange:
+    """Added and removed unit keywords for a CSS dimension type."""
+
+    added: tuple[str, ...] = ()
+    removed: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class WptCounts:
+    """Extracted WPT test-case counts across suites."""
+
+    urange_cases: int = 0
+    font_family_cases: int = 0
+    font_face_cases: int = 0
+    font_face_xfail_cases: int = 0
+    css_fonts_cases: int = 0
+    css_fonts_xfail_cases: int = 0
+    css_properties_cases: int = 0
+    css_properties_xfail_cases: int = 0
+    css_properties_skipped_disabled: int = 0
+    css_properties_skipped_unknown: int = 0
+
+
 @dataclass(slots=True)
 class UpstreamReport:
     webref_old_commit: str
@@ -61,13 +85,13 @@ class UpstreamReport:
     bcd_old_commit: str = "unknown"
     bcd_new_commit: str = "unknown"
     min_engines: int = 2
-    unit_changes: dict[str, dict[str, list[str]]] = field(default_factory=dict)
+    unit_changes: dict[str, UnitChange] = field(default_factory=dict)
     syntax_changes: list[SyntaxChange] = field(default_factory=list)
     experimental_syntax_changes: list[SyntaxChange] = field(default_factory=list)
     support_changes: list[str] = field(default_factory=list)
     unresolved_targets: list[SyntaxChange] = field(default_factory=list)
-    wpt_counts_old: dict[str, int] = field(default_factory=dict)
-    wpt_counts_new: dict[str, int] = field(default_factory=dict)
+    wpt_counts_old: WptCounts = WptCounts()
+    wpt_counts_new: WptCounts = WptCounts()
     wpt_failures: list[WptFailure] = field(default_factory=list)
     specs_files_changed: bool = False
     wpt_files_changed: bool = False
@@ -140,7 +164,7 @@ def _check_wpt_cases(
     wpt_dir: Path,
     *,
     min_engines: int = 2,
-) -> tuple[dict[str, int], list[WptFailure], bool]:
+) -> tuple[WptCounts, list[WptFailure], bool]:
     """Run WPT extraction and verify every extracted vector against current Stixis."""
     from stixis._grammar.targets import is_property_enabled
 
@@ -283,18 +307,18 @@ def _check_wpt_cases(
             if failure is not None:
                 failures.append(failure)
 
-    counts = {
-        "urange_cases": len(urange_v) + len(urange_i),
-        "font_family_cases": len(ff_ser),
-        "font_face_cases": len(ff_suite.valid) + len(ff_suite.invalid),
-        "font_face_xfail_cases": len(ff_suite.xfail_valid),
-        "css_fonts_cases": len(fonts_suite.valid) + len(fonts_suite.invalid),
-        "css_fonts_xfail_cases": len(fonts_suite.xfail_valid) + len(fonts_suite.xfail_invalid),
-        "css_properties_cases": len(broad_suite.valid) + len(broad_suite.invalid),
-        "css_properties_xfail_cases": len(broad_suite.xfail_valid) + len(broad_suite.xfail_invalid),
-        "css_properties_skipped_disabled": broad_suite.skipped_counts["disabled_min_engines"],
-        "css_properties_skipped_unknown": broad_suite.skipped_counts["unknown_property"],
-    }
+    counts = WptCounts(
+        urange_cases=len(urange_v) + len(urange_i),
+        font_family_cases=len(ff_ser),
+        font_face_cases=len(ff_suite.valid) + len(ff_suite.invalid),
+        font_face_xfail_cases=len(ff_suite.xfail_valid),
+        css_fonts_cases=len(fonts_suite.valid) + len(fonts_suite.invalid),
+        css_fonts_xfail_cases=len(fonts_suite.xfail_valid) + len(fonts_suite.xfail_invalid),
+        css_properties_cases=len(broad_suite.valid) + len(broad_suite.invalid),
+        css_properties_xfail_cases=len(broad_suite.xfail_valid) + len(broad_suite.xfail_invalid),
+        css_properties_skipped_disabled=broad_suite.skipped_counts.disabled_min_engines,
+        css_properties_skipped_unknown=broad_suite.skipped_counts.unknown_property,
+    )
 
     expected_files = gen_wpt_tests.build_expected_wpt_test_files(
         suites,
@@ -352,26 +376,13 @@ def analyze_upstream(
             elif max(old_c, new_c) >= min_engines:
                 support_changes.append(f"`{pname}`: {old_c} -> {new_c} engines")
 
-    def _is_prop_monitored(pname: str) -> bool:
-        if min_engines <= 0:
-            return True
-        if pname in allow_props:
-            return True
-        return (
-            max(
-                engine_counts.get(pname, 0),
-                old_engine_counts.get(pname, 0),
-            )
-            >= min_engines
-        )
-
-    unit_changes: dict[str, dict[str, list[str]]] = {}
+    unit_changes: dict[str, UnitChange] = {}
     for utype, new_set in sorted(units_by_type.items()):
         old_set = set(current_units.UNITS_BY_TYPE.get(utype, frozenset()))
-        added = sorted(new_set - old_set)
-        removed = sorted(old_set - new_set)
+        added = tuple(sorted(new_set - old_set))
+        removed = tuple(sorted(old_set - new_set))
         if added or removed:
-            unit_changes[utype] = {"added": added, "removed": removed}
+            unit_changes[utype] = UnitChange(added=added, removed=removed)
 
     syntax_changes: list[SyntaxChange] = []
     experimental_syntax_changes: list[SyntaxChange] = []
@@ -437,12 +448,17 @@ def analyze_upstream(
 
     all_props = sorted(set(current_specs.PROPERTY_SYNTAXES) | set(properties))
     for pname in all_props:
+        monitored = (
+            min_engines <= 0
+            or pname in allow_props
+            or max(engine_counts.get(pname, 0), old_engine_counts.get(pname, 0)) >= min_engines
+        )
         _inspect_target(
             pname,
             "property",
             current_specs.PROPERTY_SYNTAXES.get(pname),
             properties.get(pname),
-            monitored=_is_prop_monitored(pname),
+            monitored=monitored,
         )
 
     old_descs = {
@@ -453,7 +469,7 @@ def analyze_upstream(
     new_descs = {
         f"{aname}/{dname}": dsyn
         for aname, ainfo in atrules.items()
-        for dname, dsyn in ainfo["descriptors"].items()
+        for dname, dsyn in ainfo.descriptors.items()
     }
     for dkey in sorted(set(old_descs) | set(new_descs)):
         _inspect_target(dkey, "descriptor", old_descs.get(dkey), new_descs.get(dkey))
@@ -464,7 +480,7 @@ def analyze_upstream(
         _inspect_target(vkey, "value", old_vals.get(vkey), new_vals.get(vkey))
 
     old_preludes = getattr(current_specs, "ATRULE_PRELUDE_SYNTAXES", {})
-    new_preludes = {aname: ainfo.get("prelude") for aname, ainfo in atrules.items()}
+    new_preludes = {aname: ainfo.prelude for aname, ainfo in atrules.items()}
     for aname in sorted(set(old_preludes) | set(new_preludes)):
         _inspect_target(aname, "prelude", old_preludes.get(aname), new_preludes.get(aname))
 
@@ -494,7 +510,13 @@ def analyze_upstream(
     finally:
         current_specs.PROPERTY_ENGINE_COUNTS = saved_counts
 
-    wpt_counts_old = {k: baseline["wpt"][k] for k in wpt_counts_new if k in baseline.get("wpt", {})}
+    raw_wpt_old = baseline.get("wpt", {})
+    wpt_counts_old = WptCounts(
+        **{
+            f.name: raw_wpt_old.get(f.name, getattr(wpt_counts_new, f.name))
+            for f in fields(WptCounts)
+        }
+    )
 
     return UpstreamReport(
         webref_old_commit=baseline["webref"]["commit"],
@@ -567,7 +589,7 @@ def format_markdown_issue(report: UpstreamReport, *, run_id: str | None = None) 
     if report.unit_changes:
         lines.extend(["", "## Unit changes", ""])
         for utype, diff in report.unit_changes.items():
-            lines.append(f"* `{utype}`: added `{diff['added']}`, removed `{diff['removed']}`")
+            lines.append(f"* `{utype}`: added `{list(diff.added)}`, removed `{list(diff.removed)}`")
 
     if report.syntax_changes:
         lines.extend(["", f"## Syntax changes ({len(report.syntax_changes)})", ""])
@@ -583,11 +605,12 @@ def format_markdown_issue(report: UpstreamReport, *, run_id: str | None = None) 
         if len(report.syntax_changes) > _MAX_SECTION_ITEMS:
             lines.append(f"* ... (+{len(report.syntax_changes) - _MAX_SECTION_ITEMS} more)")
 
-    wpt_deltas = [
-        f"* `{key}`: {report.wpt_counts_old.get(key, new_val)} -> {new_val} ({new_val - report.wpt_counts_old.get(key, new_val):+d})"
-        for key, new_val in report.wpt_counts_new.items()
-        if new_val != report.wpt_counts_old.get(key, new_val)
-    ]
+    wpt_deltas: list[str] = []
+    for f in fields(WptCounts):
+        old_val = getattr(report.wpt_counts_old, f.name)
+        new_val = getattr(report.wpt_counts_new, f.name)
+        if new_val != old_val:
+            wpt_deltas.append(f"* `{f.name}`: {old_val} -> {new_val} ({new_val - old_val:+d})")
     if wpt_deltas:
         lines.extend(["", "## WPT counts", "", *wpt_deltas])
 
@@ -763,7 +786,7 @@ def main(argv: list[str] | None = None) -> int:
             atrules,
             _relative_color_channels,
         ) = gen_specs.load_and_merge_specs(webref_dir, patches)
-        total_descs = sum(len(ainfo["descriptors"]) for ainfo in atrules.values())
+        total_descs = sum(len(ainfo.descriptors) for ainfo in atrules.values())
         new_baseline = {
             "webref": {
                 "repository": "https://github.com/w3c/webref.git",
@@ -780,7 +803,7 @@ def main(argv: list[str] | None = None) -> int:
                 "branch": "master",
                 "commit": report.wpt_new_commit,
                 "subpath": "css",
-                **report.wpt_counts_new,
+                **asdict(report.wpt_counts_new),
             },
             "bcd": {
                 "repository": "https://github.com/mdn/browser-compat-data.git",
@@ -796,7 +819,7 @@ def main(argv: list[str] | None = None) -> int:
         report.webref_old_commit = report.webref_new_commit
         report.wpt_old_commit = report.wpt_new_commit
         report.bcd_old_commit = report.bcd_new_commit
-        report.wpt_counts_old = dict(report.wpt_counts_new)
+        report.wpt_counts_old = report.wpt_counts_new
 
     if args.json_output is not None:
         args.json_output.parent.mkdir(parents=True, exist_ok=True)

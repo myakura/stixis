@@ -148,8 +148,6 @@ def parse_single_urange(
 def format_single_urange(
     start: int,
     end: int,
-    *,
-    options: SerializationOptions = DEFAULT_OPTIONS,
 ) -> str:
     """Format a validated `(start, end)` inclusive code point interval into canonical `U+XXXX` or `U+XXXX-YYYY`."""
     if (
@@ -171,31 +169,16 @@ def format_single_urange(
 def serialize_single_urange(
     value: Any,
     *,
-    options: SerializationOptions = DEFAULT_OPTIONS,
     target: str = "<urange>",
 ) -> str:
     """Validate and format a single `<urange>` CSS string, code point `int`, or `(start, end)` 2-tuple."""
     if isinstance(value, str):
         start, end = parse_single_urange(value, target=target, syntax=target)
-        return format_single_urange(start, end, options=options)
-    if isinstance(value, bool):
-        raise StixisValidationError(target, target, value)
+        return format_single_urange(start, end)
     if isinstance(value, int):
-        if value < 0 or value > MAX_CODEPOINT:
-            raise StixisValidationError(target, target, value)
-        return format_single_urange(value, value, options=options)
-    if (
-        isinstance(value, tuple)
-        and len(value) == 2
-        and not isinstance(value[0], bool)
-        and not isinstance(value[1], bool)
-        and isinstance(value[0], int)
-        and isinstance(value[1], int)
-    ):
-        start, end = value
-        if start < 0 or end < start or end > MAX_CODEPOINT:
-            raise StixisValidationError(target, target, value)
-        return format_single_urange(start, end, options=options)
+        return format_single_urange(value, value)
+    if isinstance(value, tuple) and len(value) == 2:
+        return format_single_urange(value[0], value[1])
     raise StixisValidationError(target, target, value)
 
 
@@ -346,7 +329,7 @@ def format_urange(
 ) -> str:
     """Validate and format a `unicode-range` value into a comma-separated CSS string."""
     intervals = parse_urange(value, coalesce=coalesce)
-    return ", ".join(format_single_urange(s, e, options=options) for s, e in intervals)
+    return ", ".join(format_single_urange(s, e) for s, e in intervals)
 
 
 def compact_urange(
@@ -402,4 +385,4 @@ def compact_urange(
         cur_start = cur_end = cp
 
     intervals.append((cur_start, cur_end))
-    return ", ".join(format_single_urange(s, e, options=options) for s, e in intervals)
+    return ", ".join(format_single_urange(s, e) for s, e in intervals)
