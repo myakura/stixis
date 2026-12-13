@@ -7,8 +7,10 @@ from typing import Any
 
 from stixis._generated.units import LOWER_TO_CANONICAL_UNIT, UNITS_BY_TYPE
 from stixis._grammar.calc import (
+    DESCRIPTOR_SUBSTITUTION_FUNCTIONS,
+    GLOBAL_SUBSTITUTION_FUNCTIONS,
     _consume_balanced_group,
-    _contains_global_substitution,
+    _contains_substitution,
     _is_math_function_token,
     _parse_calc_sum,
 )
@@ -138,6 +140,8 @@ _SELECTOR_SYNTAX_TARGETS: frozenset[str] = frozenset(
         "<pt-class-selector>",
         "<pt-name-and-class-selector>",
         "<custom-selector>",
+        "<scope-start>",
+        "<scope-end>",
     }
 )
 
@@ -147,6 +151,15 @@ def _is_property_target(target: str, at_rule: str | None) -> bool:
     if at_rule is not None:
         return False
     return not target.startswith(("<", "@"))
+
+
+def _allowed_pending_substitutions(target: str, at_rule: str | None) -> frozenset[str]:
+    """Return substitution function names that trigger parse-time pending-substitution for `(target, at_rule)`."""
+    if at_rule is not None:
+        return DESCRIPTOR_SUBSTITUTION_FUNCTIONS
+    if _is_property_target(target, at_rule):
+        return GLOBAL_SUBSTITUTION_FUNCTIONS
+    return frozenset()
 
 
 class _TokenMatcher:
@@ -176,13 +189,19 @@ class _TokenMatcher:
             tuple[str, bool, int, float | None, float | None, bool], list[tuple[int, str]]
         ] = {}
 
-    def match_root(self, node: ValueNode, *, allow_css_wide: bool = True) -> str | None:
+    def match_root(
+        self,
+        node: ValueNode,
+        *,
+        allow_css_wide: bool = True,
+        allowed_substitutions: frozenset[str] = frozenset(),
+    ) -> str | None:
         if allow_css_wide and len(self.tokens) == 1 and self.tokens[0].kind == "ident":
             kw_low = ascii_lower(self.tokens[0].value)
             if kw_low in CSS_WIDE_KEYWORDS:
                 return kw_low
 
-        if _contains_global_substitution(self.tokens):
+        if allowed_substitutions and _contains_substitution(self.tokens, allowed_substitutions):
             validate_token_stream_safety(
                 self.raw_text or format_token_sequence(self.tokens, options=self.options),
                 forbid_top_level_bang=True,
@@ -460,6 +479,42 @@ class _TokenMatcher:
             prev_end = end_pos
         return "".join(out)
 
+    def _match_paren_group(
+        self,
+        inner: ValueNode | None,
+        pos: int,
+        min_override: float | None,
+        max_override: float | None,
+    ) -> list[tuple[int, str]]:
+        if pos >= len(self.tokens) or self.tokens[pos].kind != "(":
+            return []
+        grouped = _consume_balanced_group(self.tokens, pos + 1, ")")
+        if grouped is None:
+            return []
+        inner_tokens, next_pos = grouped
+        if inner is None:
+            if not inner_tokens:
+                return [(next_pos, "()")]
+            return []
+        sub_matcher = _TokenMatcher(
+            inner_tokens,
+            self.options,
+            self.forbidden_custom_idents,
+            allow_css_wide_in_multiword_family=self.allow_css_wide_in_multiword_family,
+            calc_context_keywords=self.calc_context_keywords,
+            calc_context_functions=self.calc_context_functions,
+            preserve_selector_whitespace=self.preserve_selector_whitespace,
+        )
+        results: list[tuple[int, str]] = []
+        seen: set[tuple[int, str]] = set()
+        for end_p, rendered in sub_matcher.match_node(inner, 0, min_override, max_override):
+            if end_p == len(sub_matcher.tokens):
+                pair = (next_pos, f"({rendered})")
+                if pair not in seen:
+                    seen.add(pair)
+                    results.append(pair)
+        return results
+
     def _match_juxtapose(
         self,
         items: Sequence[ValueNode],
@@ -467,6 +522,20 @@ class _TokenMatcher:
         min_override: float | None,
         max_override: float | None,
     ) -> list[tuple[int, str]]:
+        if (
+            len(items) in (2, 3)
+            and isinstance(items[0], DelimNode)
+            and items[0].delim == "("
+            and isinstance(items[-1], DelimNode)
+            and items[-1].delim == ")"
+        ):
+            return self._match_paren_group(
+                items[1] if len(items) == 3 else None,
+                pos,
+                min_override,
+                max_override,
+            )
+
         clauses = _split_juxtapose_omissible_commas(tuple(items))
         if clauses is not None:
             c_states: list[tuple[int, list[str]]] = [(pos, [])]
@@ -1143,6 +1212,7 @@ def _node_matches_single_value(
     min_override: float | None = None,
     max_override: float | None = None,
     active_refs: set[tuple[str, bool]] | None = None,
+    allowed_substitutions: frozenset[str] = frozenset(),
 ) -> str | None:
     """Try to serialize a structured Python `value` directly against `node`, returning `None` if it does not match."""
     if active_refs is None:
@@ -1218,6 +1288,7 @@ def _node_matches_single_value(
                 eff_min,
                 eff_max,
                 active_refs,
+                allowed_substitutions=allowed_substitutions,
             )
         finally:
             active_refs.discard(key)
@@ -1231,6 +1302,7 @@ def _node_matches_single_value(
             min_override,
             max_override,
             active_refs,
+            allowed_substitutions=allowed_substitutions,
         )
         return res if res else None
 
@@ -1258,6 +1330,7 @@ def _node_matches_single_value(
                         min_override,
                         max_override,
                         active_refs,
+                        allowed_substitutions=allowed_substitutions,
                     )
                     if res is not None:
                         return res
@@ -1271,6 +1344,7 @@ def _node_matches_single_value(
                 min_override,
                 max_override,
                 active_refs,
+                allowed_substitutions=allowed_substitutions,
             )
             if res is not None:
                 return res
@@ -1286,6 +1360,7 @@ def _node_matches_single_value(
                 min_override,
                 max_override,
                 active_refs,
+                allowed_substitutions=allowed_substitutions,
             )
             if single is not None:
                 return single
@@ -1305,6 +1380,7 @@ def _node_matches_single_value(
                     min_override,
                     max_override,
                     active_refs,
+                    allowed_substitutions=allowed_substitutions,
                 )
                 if r is None:
                     return None
@@ -1325,10 +1401,17 @@ def _node_matches_single_value(
                     min_override=min_override,
                     max_override=max_override,
                     active_refs=active_refs,
+                    allowed_substitutions=allowed_substitutions,
                 )
                 if matched_clauses is not None:
                     return matched_clauses
-                return _match_sequence_via_tokens(node, value, options, forbidden_custom_idents)
+                return _match_sequence_via_tokens(
+                    node,
+                    value,
+                    options,
+                    forbidden_custom_idents,
+                    allowed_substitutions=allowed_substitutions,
+                )
             nullable = [_is_node_nullable(c, lookup_value_node) for c in clauses]
             for idx, clause in enumerate(clauses):
                 if all(nullable[j] for j in range(len(clauses)) if j != idx):
@@ -1340,6 +1423,7 @@ def _node_matches_single_value(
                         min_override,
                         max_override,
                         active_refs,
+                        allowed_substitutions=allowed_substitutions,
                     )
                     if r:
                         return r
@@ -1358,6 +1442,7 @@ def _node_matches_single_value(
                         min_override,
                         max_override,
                         active_refs,
+                        allowed_substitutions=allowed_substitutions,
                     )
                     if r is None:
                         ok = False
@@ -1376,10 +1461,17 @@ def _node_matches_single_value(
                         min_override,
                         max_override,
                         active_refs,
+                        allowed_substitutions=allowed_substitutions,
                     )
                     if r:
                         return r
-            return _match_sequence_via_tokens(node, value, options, forbidden_custom_idents)
+            return _match_sequence_via_tokens(
+                node,
+                value,
+                options,
+                forbidden_custom_idents,
+                allowed_substitutions=allowed_substitutions,
+            )
         nullable_items = [_is_node_nullable(c, lookup_value_node) for c in node.items]
         for idx, item in enumerate(node.items):
             if all(nullable_items[j] for j in range(len(node.items)) if j != idx):
@@ -1391,6 +1483,7 @@ def _node_matches_single_value(
                     min_override,
                     max_override,
                     active_refs,
+                    allowed_substitutions=allowed_substitutions,
                 )
                 if r:
                     return r
@@ -1407,10 +1500,17 @@ def _node_matches_single_value(
                 forbidden_custom_idents=forbidden_custom_idents,
                 min_override=min_override,
                 max_override=max_override,
+                allowed_substitutions=allowed_substitutions,
             )
             if res is not None:
                 return res
-            return _match_sequence_via_tokens(node, value, options, forbidden_custom_idents)
+            return _match_sequence_via_tokens(
+                node,
+                value,
+                options,
+                forbidden_custom_idents,
+                allowed_substitutions=allowed_substitutions,
+            )
         if not require_all:
             for branch in node.items:
                 r = _node_matches_single_value(
@@ -1421,6 +1521,7 @@ def _node_matches_single_value(
                     min_override,
                     max_override,
                     active_refs,
+                    allowed_substitutions=allowed_substitutions,
                 )
                 if r is not None:
                     return r
@@ -1438,6 +1539,7 @@ def _match_unordered_python_items(
     forbidden_custom_idents: frozenset[str],
     min_override: float | None,
     max_override: float | None,
+    allowed_substitutions: frozenset[str] = frozenset(),
 ) -> str | None:
     if not values:
         return None
@@ -1466,6 +1568,7 @@ def _match_unordered_python_items(
                 forbidden_custom_idents,
                 min_override,
                 max_override,
+                allowed_substitutions=allowed_substitutions,
             )
             if r is not None:
                 matched[b_idx] = r
@@ -1488,6 +1591,7 @@ def _match_clauses_subsequence(
     min_override: float | None,
     max_override: float | None,
     active_refs: set[tuple[str, bool]],
+    allowed_substitutions: frozenset[str] = frozenset(),
 ) -> str | None:
     if not values or len(values) > len(clauses):
         return None
@@ -1506,6 +1610,7 @@ def _match_clauses_subsequence(
             min_override,
             max_override,
             active_refs,
+            allowed_substitutions=allowed_substitutions,
         )
         if r:
             rest = dfs(c_idx + 1, v_idx + 1)
@@ -1538,6 +1643,8 @@ def _match_sequence_via_tokens(
     seq: Sequence[Any],
     options: SerializationOptions,
     forbidden_custom_idents: frozenset[str],
+    *,
+    allowed_substitutions: frozenset[str] = frozenset(),
 ) -> str | None:
     fragments: list[str] = []
     for elem in seq:
@@ -1557,7 +1664,11 @@ def _match_sequence_via_tokens(
         raw_text=joined,
         calc_context_functions=_collect_grammar_calc_functions(node, lookup_value_node),
     )
-    return matcher.match_root(node, allow_css_wide=False)
+    return matcher.match_root(
+        node,
+        allow_css_wide=False,
+        allowed_substitutions=allowed_substitutions,
+    )
 
 
 def _serialize_primitive_python_value(
@@ -1772,8 +1883,25 @@ def evaluate_canonicalize(
     if not css_text.strip() and not is_custom_prop:
         raise StixisValidationError(target, syntax, css_text)
 
+    allowed_substitutions = _allowed_pending_substitutions(target, at_rule)
+
     if target == "unicode-range":
-        return format_urange(css_text, options=options)
+        try:
+            return format_urange(css_text, options=options)
+        except StixisValidationError:
+            if allowed_substitutions:
+                urange_tokens = validate_token_stream_safety(
+                    css_text,
+                    forbid_top_level_semicolon=True,
+                    forbid_top_level_bang=True,
+                    forbid_top_level_braces=True,
+                    allow_empty=False,
+                    target=target,
+                )
+                urange_non_ws = [t for t in urange_tokens if t.kind != "whitespace"]
+                if _contains_substitution(urange_non_ws, allowed_substitutions):
+                    return format_token_sequence(urange_non_ws, options=options)
+            raise
     if target in ("<urange>", "<unicode-range-token>"):
         return serialize_single_urange(css_text, target=target)
 
@@ -1799,7 +1927,7 @@ def evaluate_canonicalize(
         ):
             return ascii_lower(non_ws[0].value)
         try:
-            if _contains_global_substitution(non_ws) and at_rule is None:
+            if allowed_substitutions and _contains_substitution(non_ws, allowed_substitutions):
                 return format_token_sequence(non_ws, options=options)
             matches = matcher._match_font_style_tokens(0, is_descriptor=(at_rule == "@font-face"))
         except RecursionError as exc:
@@ -1812,6 +1940,8 @@ def evaluate_canonicalize(
         raise StixisValidationError(target, syntax, css_text)
 
     if target == "font-language-override":
+        if allowed_substitutions and _contains_substitution(non_ws, allowed_substitutions):
+            return format_token_sequence(non_ws, options=options)
         if len(non_ws) == 1 and non_ws[0].kind == "ident":
             kw_low = ascii_lower(non_ws[0].value)
             if kw_low in CSS_WIDE_KEYWORDS and at_rule is None:
@@ -1844,7 +1974,11 @@ def evaluate_canonicalize(
         raise StixisValidationError(target, syntax, css_text)
 
     try:
-        res = matcher.match_root(node, allow_css_wide=_is_property_target(target, at_rule))
+        res = matcher.match_root(
+            node,
+            allow_css_wide=_is_property_target(target, at_rule),
+            allowed_substitutions=allowed_substitutions,
+        )
     except RecursionError as exc:
         raise StixisValidationError(
             target, syntax, css_text, "Maximum nesting depth exceeded"
@@ -1887,7 +2021,19 @@ def evaluate_serialize_value(
             return kw_low
 
     if target == "unicode-range":
-        return format_urange(value, options=options)
+        try:
+            return format_urange(value, options=options)
+        except StixisValidationError:
+            if at_rule is not None and isinstance(value, str):
+                return evaluate_canonicalize(
+                    target,
+                    syntax,
+                    node,
+                    value,
+                    at_rule=at_rule,
+                    options=options,
+                )
+            raise
     if target in ("<urange>", "<unicode-range-token>"):
         return serialize_single_urange(value, target=target)
 
@@ -2047,8 +2193,15 @@ def evaluate_serialize_value(
         return serialize_metric_override(value, allow_from_font=True, min_val=None, target=target)
 
     forbidden_idents = _collect_grammar_keywords(node, lookup_value_node)
+    allowed_substitutions = _allowed_pending_substitutions(target, at_rule)
     try:
-        direct = _node_matches_single_value(node, value, options, forbidden_idents)
+        direct = _node_matches_single_value(
+            node,
+            value,
+            options,
+            forbidden_idents,
+            allowed_substitutions=allowed_substitutions,
+        )
     except RecursionError as exc:
         raise StixisValidationError(
             target, syntax, value, "Maximum nesting depth exceeded"

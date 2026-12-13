@@ -478,3 +478,73 @@ def test_stylesheet_preserves_function_casing_in_custom_and_substitution_declara
         str(AtRule("function", "--MyFunc(--a)", descriptors={"result": "--Inner(var(--a))"}))
         == "@function --MyFunc(--a) {\n  result: --Inner(var(--a));\n}"
     )
+
+
+def test_stylesheet_substitution_context_rules() -> None:
+    """Issue #155: AtRule preludes and descriptors enforce substitution context boundaries."""
+    # Typed dashed-ident at-rule preludes reject var() and env() instead of bypassing grammar matching.
+    for at_name, prelude in (
+        ("@property", "var(--x)"),
+        ("@property", "env(foo)"),
+        ("@color-profile", "var(--cp)"),
+        ("@color-profile", "env(cp)"),
+        ("@position-try", "var(--pt)"),
+        ("@position-try", "env(pt)"),
+        ("@font-palette-values", "var(--fpv)"),
+        ("@font-palette-values", "env(fpv)"),
+    ):
+        with pytest.raises(StixisValidationError):
+            AtRule(at_name, prelude)
+
+    # Identifier-based at-rule preludes treat plain str as escaped literal <custom-ident>/<ident>, not var().
+    assert str(AtRule("@keyframes", "var(--anim)")) == r"@keyframes var\(--anim\) {}"
+    assert str(AtRule("@layer", "var(--layer)")) == r"@layer var\(--layer\);"
+    assert str(AtRule("@counter-style", "var(--cs)")) == r"@counter-style var\(--cs\) {}"
+
+    # Conditional preludes preserve supports/media/container queries containing substitutions.
+    assert (
+        str(
+            AtRule(
+                "@supports",
+                "selector(.a.b) and (color: var(--x))",
+                rules=[StyleRule(".a", {"color": "var(--x)"})],
+            )
+        )
+        == "@supports selector(.a.b) and (color: var(--x)) {\n  .a {\n    color: var(--x);\n  }\n}"
+    )
+    assert str(AtRule("@supports", "not (width: var())", rules=[])) == (
+        "@supports not (width: var()) {}"
+    )
+    assert str(AtRule("@media", "(min-width: env(bp, 48rem))", rules=[])) == (
+        "@media (min-width: env(bp, 48rem)) {}"
+    )
+    assert str(AtRule("@container", "(width > var(--query))", rules=[])) == (
+        "@container (width > var(--query)) {}"
+    )
+
+    # @font-face descriptors allow env() and reject var().
+    face = FontFace(
+        font_family="Inter",
+        font_weight="env(fw, 400)",
+        font_style="env(fs)",
+        unicode_range="env(ur)",
+    )
+    rendered_face = str(face)
+    assert "font-weight: env(fw, 400);" in rendered_face
+    assert "font-style: env(fs);" in rendered_face
+    assert "unicode-range: env(ur);" in rendered_face
+
+    with pytest.raises(StixisValidationError):
+        FontFace(font_family="Inter", font_weight="var(--w)")
+    with pytest.raises(StixisValidationError):
+        FontFace(font_family="Inter", font_style="var(--s)")
+    with pytest.raises(StixisValidationError):
+        FontFace(font_family="Inter", unicode_range="var(--r)")
+
+    # Generic <declaration-value>? descriptors (@property/initial-value, @function/result) still accept var().
+    prop_rule = AtRule(
+        "@property",
+        "--x",
+        descriptors={"syntax": '"*"', "inherits": "false", "initial-value": "var(--y)"},
+    )
+    assert "initial-value: var(--y);" in str(prop_rule)

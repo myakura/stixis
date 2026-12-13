@@ -1033,3 +1033,169 @@ def test_multi_item_shorthands_preserve_first_match_order() -> None:
     )
     assert canonicalize("mask-border-width", "0 0") == "0px 0px"
     assert canonicalize("mask-border-outset", "0 0") == "0px 0px"
+
+
+def test_mixed_supports_conditions_and_balanced_paren_groups() -> None:
+    """Issue #155: substitution inside a sub-production does not bypass outer grammar or selector whitespace."""
+    # Exact reproduction cases from #155: selector(.a.b) and selector(.a .b) stay distinct alongside var().
+    assert (
+        canonicalize("<supports-condition>", "selector(.a.b) and (color: var(--x))")
+        == "selector(.a.b) and (color: var(--x))"
+    )
+    assert (
+        canonicalize("<supports-condition>", "selector(.a .b) and (color: var(--x))")
+        == "selector(.a .b) and (color: var(--x))"
+    )
+
+    # Reversed order (declaration before selector) and non-substitution equivalents.
+    assert (
+        canonicalize("<supports-condition>", "(color: var(--x)) and selector(.a.b)")
+        == "(color: var(--x)) and selector(.a.b)"
+    )
+    assert (
+        canonicalize("<supports-condition>", "(color: var(--x)) and selector(.a .b)")
+        == "(color: var(--x)) and selector(.a .b)"
+    )
+    assert (
+        canonicalize("<supports-condition>", "selector(.a.b) and (color: red)")
+        == "selector(.a.b) and (color: red)"
+    )
+    assert (
+        canonicalize("<supports-condition>", "(color: red) and selector(.a .b)")
+        == "(color: red) and selector(.a .b)"
+    )
+
+    # Nested and combined supports conditions with nested balanced groups, env(), and #150/#153 preservation.
+    assert (
+        canonicalize("<supports-condition>", "not (selector(.a.b) or (color: var(--x)))")
+        == "not (selector(.a.b) or (color: var(--x)))"
+    )
+    assert (
+        canonicalize(
+            "<supports-condition>",
+            "((selector(.a.b) or selector(.c .d)) and (color: var(--x)))",
+        )
+        == "((selector(.a.b) or selector(.c .d)) and (color: var(--x)))"
+    )
+    assert (
+        canonicalize(
+            "<supports-condition>",
+            "selector(.a.b) and (color: rgb(from var(--a) r g b)) and (display: grid)",
+        )
+        == "selector(.a.b) and (color: rgb(from var(--a) r g b)) and (display: grid)"
+    )
+    assert (
+        canonicalize(
+            "<supports-condition>",
+            "(grid-template-columns: [main] minmax(0, var(--max, 1fr))) and selector(.a.b)",
+        )
+        == "(grid-template-columns: [main] minmax(0, var(--max, 1fr))) and selector(.a.b)"
+    )
+    assert (
+        canonicalize(
+            "<supports-condition>",
+            "(color: var(--x, --MyFunc(AbC))) and selector(:is(.a.b))",
+        )
+        == "(color: var(--x, --MyFunc(AbC))) and selector(:is(.a.b))"
+    )
+    assert (
+        canonicalize(
+            "<supports-condition>",
+            "selector(.a.b) or (background-color: env(test)) or env(safe-area-inset-top)",
+        )
+        == "selector(.a.b) or (background-color: env(test)) or env(safe-area-inset-top)"
+    )
+    assert canonicalize("<supports-condition>", "not (color: var(--x))") == "not (color: var(--x))"
+    assert canonicalize("<supports-condition>", "var(--x)") == "var(--x)"
+    assert canonicalize("<supports-condition>", "(foobar)") == "(foobar)"
+    assert canonicalize("<supports-condition>", "()") == "()"
+
+    # <supports-decl> and other parenthesized conditional / generic productions.
+    assert canonicalize("<supports-decl>", "(color: red)") == "(color: red)"
+    assert canonicalize("<supports-decl>", "(color: var(--x))") == "(color: var(--x))"
+    assert canonicalize("<supports-decl>", "(color: rgb(1, 2, 3))") == "(color: rgb(1, 2, 3))"
+    assert canonicalize("<supports-decl>", "(--my-cond)") == "(--my-cond)"
+    assert canonicalize("<supports-env-fn>", "env(safe-area-inset-top)") == (
+        "env(safe-area-inset-top)"
+    )
+    assert canonicalize("<general-enclosed>", "(foo bar)") == "(foo bar)"
+    assert canonicalize("<media-condition>", "(min-width: env(foo))") == "(min-width: env(foo))"
+    assert (
+        canonicalize("<media-condition>", "(min-width: 48rem) and (max-width: env(max-w, 80rem))")
+        == "(min-width: 48rem) and (max-width: env(max-w, 80rem))"
+    )
+    assert (
+        canonicalize("<container-query>", "(width > var(--query)) and (height > 200px)")
+        == "(width > var(--query)) and (height > 200px)"
+    )
+    assert (
+        canonicalize("<container-query>", "style(color: var(--x)) and (width > 400px)")
+        == "style(color: var(--x)) and (width > 400px)"
+    )
+    assert (
+        canonicalize("<style-query>", "(color: red) and (--x: var(--y))")
+        == "(color: red) and (--x: var(--y))"
+    )
+    assert canonicalize("<scope-boundaries>", "(.card) to (.content)") == "(.card) to (.content)"
+
+    # Performance regression guard (#156) on mixed supports conditions with repeated selector units.
+    sel30 = ".a" * 30
+    assert (
+        canonicalize("<supports-condition>", f"selector({sel30}) and (color: var(--x))")
+        == f"selector({sel30}) and (color: var(--x))"
+    )
+
+
+def test_substitution_context_restrictions_on_non_property_targets() -> None:
+    """Issue #155: invalid outer syntax and disallowed substitution targets are rejected."""
+    for target, bad in (
+        ("<supports-condition>", "not-a-supports-condition var(--x)"),
+        ("<supports-condition>", "not-a-supports-condition env(foo)"),
+        ("<supports-condition>", "selector(.a.b) (color: var(--x))"),
+        ("<supports-condition>", "not (color: var(--x)) and selector(.a.b)"),
+        ("<supports-condition>", "(color: red) and (display: grid) or (color: blue)"),
+        ("<supports-condition>", "selector(.a.b) and"),
+        ("<supports-decl>", "()"),
+        ("<supports-decl>", "(color: red) extra"),
+        ("<supports-env-fn>", "env(123)"),
+        ("<supports-selector-fn>", "selector(.a.b var(--x))"),
+        ("<media-condition>", "not-a-media-condition env(foo)"),
+        ("<media-condition>", "not-a-media-condition var(--x)"),
+        ("<container-query>", "not-a-query var(--x)"),
+        ("<selector-list>", ":is(.a.b) var(--x)"),
+        ("<selector-list>", ":is(.a.b) env(foo)"),
+        ("<length>", "var(--x)"),
+        ("<length>", "env(foo)"),
+        ("<length>", "attr(data-w px, 10px)"),
+        ("<length>", "first-valid(10px, 20px)"),
+        ("<length>", "inherit(--x)"),
+        ("<length>", "calc(1px + var(--x))"),
+        ("<length>", "calc(1px + env(foo))"),
+        ("<calc-sum>", "1px + var(--x)"),
+        ("<color>", "var(--c)"),
+        ("<color>", "env(color)"),
+        ("<urange>", "var(--r)"),
+        ("<urange>", "env(foo)"),
+        ("<content-list>", "attr(data-label) var(--x)"),
+        ("<keyframes-name>", "var(--anim)"),
+        ("<layer-name>", "var(--layer)"),
+        ("<counter-style-name>", "var(--cs)"),
+    ):
+        with pytest.raises(StixisValidationError):
+            canonicalize(target, bad)
+
+    # Generic value productions and grammars that explicitly reference <attr()> remain accepted.
+    for target, val in (
+        ("<declaration>", "color: var(--x)"),
+        ("<declaration-value>", "var(--x)"),
+        ("<declaration-value>", "env(foo)"),
+        ("<declaration-value>", "attr(data-w px, 10px)"),
+        ("<declaration-value>", "first-valid(10px, 20px)"),
+        ("<declaration-value>", "inherit(--x)"),
+        ("<any-value>", "var(--x)"),
+        ("<whole-value>", "first-valid(10px, 20px)"),
+        ("<content-list>", "attr(data-label)"),
+        ("<alt-text>", "attr(data-label)"),
+        ("<pseudo-class-selector>", ":is(-/**/var(--x))"),
+    ):
+        assert canonicalize(target, val) == val
