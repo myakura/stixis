@@ -550,3 +550,13 @@ def test_ascii_case_insensitive_keyword_matching_rejects_unicode_lookalikes() ->
     assert canonicalize("<custom-ident>", "BlocK") == "BlocK"
     assert canonicalize("<custom-ident>", "bloc\u212a") == "bloc\u212a"
     assert canonicalize("--MyProp", "bloc\u212a") == "bloc\u212a"
+
+
+def test_wildcard_function_token_preserves_casing_while_named_functions_canonicalize() -> None:
+    """Issue #150: generic `<function-token>` and value-token targets preserve function casing."""
+    assert canonicalize("<declaration-value>", "--MyFunc(AbC)") == "--MyFunc(AbC)"
+    assert canonicalize("<any-value>", "--Outer(--Inner(AbC))") == "--Outer(--Inner(AbC))"
+    assert canonicalize("<url-modifier>", "--MyMod(AbC)") == "--MyMod(AbC)"
+    assert canonicalize("<url()>", 'url("a.png" --MyMod(AbC))') == 'url("a.png" --MyMod(AbC))'
+    assert canonicalize("<general-enclosed>", "--MyFunc(AbC)") == "--MyFunc(AbC)"
+    assert canonicalize("<color>", "OKLAB(0.5 0.1 0.1)") == "oklab(0.5 0.1 0.1)"

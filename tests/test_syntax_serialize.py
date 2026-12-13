@@ -197,3 +197,24 @@ def test_tokenize_css_comment_after_star_cdo_cdc_and_escaped_eof() -> None:
     assert canonicalize("--x", "<!-- -->") == "<!-- -->"
     with pytest.raises(StixisValidationError):
         canonicalize("content", "<!--")
+
+
+def test_format_token_sequence_preserves_function_name_casing() -> None:
+    """Issue #150: `format_token_sequence` and URL functional modifiers preserve author function casing."""
+    from stixis._syntax.serialize import format_token_sequence
+    from stixis._syntax.tokenizer import tokenize_css
+
+    assert format_token_sequence(tokenize_css("--MyFunc(AbC)")) == "--MyFunc(AbC)"
+    assert (
+        format_token_sequence(tokenize_css("--Outer(--Inner(AbC), MyHelper(1px))"))
+        == "--Outer(--Inner(AbC), MyHelper(1px))"
+    )
+    assert format_token_sequence(tokenize_css(r"\2d\2d MyFunc(AbC)")) == "--MyFunc(AbC)"
+    assert format_token_sequence(tokenize_css(r"--foo\+Bar(AbC)")) == r"--foo\+Bar(AbC)"
+    assert format_token_sequence(tokenize_css(r"\31 Func(x)")) == r"\31 Func(x)"
+    assert (
+        format_token_sequence(tokenize_css("s\u212aew(var(--angle))")) == "s\u212aew(var(--angle))"
+    )
+
+    u_mod = Url("a.png", modifiers=("--MyMod(AbC)", "Integrity(sha256-AbC)"))
+    assert str(u_mod) == 'url("a.png" --MyMod(AbC) Integrity(sha256-AbC))'
