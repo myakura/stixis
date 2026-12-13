@@ -10,13 +10,17 @@ from stixis._generated.specs import (
     VALUE_SYNTAXES,
 )
 from stixis._grammar.vds import SUPPORTED_BUILTIN_TYPES, ValueNode, compile_value_syntax
-from stixis._syntax.serialize import serialize_dashed_ident, serialize_ident
+from stixis._syntax.serialize import ascii_lower, serialize_dashed_ident, serialize_ident
 from stixis._syntax.tokenizer import tokenize_css
 from stixis.errors import StixisSyntaxError, StixisValidationError
 from stixis.options import DEFAULT_OPTIONS, SerializationOptions
 
 _LOWER_VALUE_SYNTAX_KEYS: frozendict[str, tuple[str, str]] = frozendict(
-    {k.lower(): (k, v) for k, v in VALUE_SYNTAXES.items() if k.startswith("<") and k.endswith(">")}
+    {
+        ascii_lower(k): (k, v)
+        for k, v in VALUE_SYNTAXES.items()
+        if k.startswith("<") and k.endswith(">")
+    }
 )
 
 
@@ -28,7 +32,7 @@ def lookup_value_node(name: str, is_property: bool = False) -> ValueNode | None:
     else:
         syn = VALUE_SYNTAXES.get(name) or VALUE_SYNTAXES.get(f"<{name.strip('<>')}>")
         if syn is None:
-            angled = f"<{name.strip('<>')}>".lower()
+            angled = ascii_lower(f"<{name.strip('<>')}>")
             entry = _LOWER_VALUE_SYNTAX_KEYS.get(angled)
             if entry is not None:
                 syn = entry[1]
@@ -75,7 +79,7 @@ def normalize_identifier_key(key: str) -> str:
                 "CSS custom property name must contain characters after '--'",
             )
         return serialize_dashed_ident(ident_val)
-    return serialize_ident(ident_val.replace("_", "-").lower())
+    return serialize_ident(ascii_lower(ident_val.replace("_", "-")))
 
 
 def is_property_enabled(prop: str, options: SerializationOptions = DEFAULT_OPTIONS) -> bool:
@@ -94,7 +98,7 @@ def resolve_type_syntax(type_name: str) -> tuple[str, str] | None:
     syn = VALUE_SYNTAXES.get(type_name)
     if syn is not None:
         return type_name, syn
-    low = type_name.lower()
+    low = ascii_lower(type_name)
     entry = _LOWER_VALUE_SYNTAX_KEYS.get(low)
     if entry is not None:
         return entry
@@ -117,7 +121,7 @@ def resolve_target_syntax(
         raise StixisValidationError(target, "<ident>", target)
 
     if at_rule is not None:
-        norm_at = at_rule.strip().lower()
+        norm_at = ascii_lower(at_rule.strip())
         if not norm_at.startswith("@"):
             norm_at = f"@{norm_at}"
         descs = ATRULE_DESCRIPTORS.get(norm_at)

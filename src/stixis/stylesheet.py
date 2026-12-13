@@ -19,6 +19,7 @@ from stixis._grammar.targets import (
 )
 from stixis._grammar.vds import compile_value_syntax
 from stixis._syntax.serialize import (
+    ascii_lower,
     serialize_dashed_ident,
     serialize_ident,
     serialize_string,
@@ -331,9 +332,9 @@ def _validate_and_normalize_declarations(
     normalized_pairs: list[tuple[str, str]] = []
     norm_at = (
         (
-            at_rule.strip().lower()
+            ascii_lower(at_rule.strip())
             if at_rule.strip().startswith("@")
-            else f"@{at_rule.strip().lower()}"
+            else f"@{ascii_lower(at_rule.strip())}"
         )
         if at_rule is not None
         else None
@@ -728,7 +729,7 @@ class AtRule:
             raise StixisValidationError("at-rule", "@<ident>", self.name) from exc
         if len(at_toks) != 1 or at_toks[0].kind != "at-keyword" or not at_toks[0].value:
             raise StixisValidationError("at-rule", "@<ident>", self.name)
-        at_ident = at_toks[0].value.lower()
+        at_ident = ascii_lower(at_toks[0].value)
         at_name = (
             f"@{serialize_dashed_ident(at_ident)}"
             if at_ident.startswith("--")

@@ -75,7 +75,7 @@ def consume_urange_tokens(
     if pos + 1 >= n:
         return None
     lead = tokens[pos]
-    if lead.kind != "ident" or _token_repr(lead).lower() != "u":
+    if lead.kind != "ident" or _token_repr(lead) not in ("u", "U"):
         return None
 
     t1 = tokens[pos + 1]

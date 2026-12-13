@@ -432,3 +432,19 @@ def test_frozen_mapping_uses_builtin_frozendict_and_freezes_nested_values() -> N
     assert isinstance(frozen_nested, frozendict)
     assert list(frozen_nested["a"]) == [1]
     assert hash(frozen_nested) == hash(frozen_nested)
+
+
+def test_ascii_case_insensitive_rule_and_at_rule_matching() -> None:
+    """Issue #149: StyleRule and AtRule enforce ASCII case-insensitive keyword/property/at-rule matching."""
+    assert "display: block;" in str(StyleRule("div", {"display": "blocK"}))
+    assert str(AtRule("@KEYFRAMES", "fade")) == "@keyframes fade {}"
+
+    for bad_display in ("bloc\u212a", "BLOC\u212a", "\u0130nline", "\u0130nherit"):
+        with pytest.raises(StixisValidationError):
+            StyleRule("div", {"display": bad_display})
+
+    with pytest.raises(StixisValidationError):
+        StyleRule("div", {"bac\u212aground_color": "red"})
+
+    assert str(AtRule("@\u212aeyframes", "fade")) == "@\u212aeyframes fade {}"
+    assert 'font-family: "bloc\u212a";' in str(StyleRule("body", {"font_family": "bloc\u212a"}))

@@ -39,6 +39,7 @@ from stixis._syntax.serialize import (
     CSS_WIDE_KEYWORDS,
     RESERVED_CUSTOM_IDENT_KEYWORDS,
     _serialize_dimension_unit,
+    ascii_lower,
     format_token_sequence,
     serialize_custom_ident,
     serialize_dashed_ident,
@@ -132,7 +133,7 @@ class _TokenMatcher:
 
     def match_root(self, node: ValueNode, *, allow_css_wide: bool = True) -> str | None:
         if allow_css_wide and len(self.tokens) == 1 and self.tokens[0].kind == "ident":
-            kw_low = self.tokens[0].value.lower()
+            kw_low = ascii_lower(self.tokens[0].value)
             if kw_low in CSS_WIDE_KEYWORDS:
                 return kw_low
 
@@ -161,12 +162,13 @@ class _TokenMatcher:
         if isinstance(node, KeywordNode):
             if not node.name:
                 return [(pos, "")]
+            kw_name = ascii_lower(node.name)
             if (
                 pos < n_toks
                 and self.tokens[pos].kind == "ident"
-                and self.tokens[pos].value.lower() == node.name.lower()
+                and ascii_lower(self.tokens[pos].value) == kw_name
             ):
-                return [(pos + 1, node.name.lower())]
+                return [(pos + 1, kw_name)]
             return []
 
         if isinstance(node, DelimNode):
@@ -296,13 +298,13 @@ class _TokenMatcher:
         if pos >= len(self.tokens) or self.tokens[pos].kind != "function":
             return []
         tok = self.tokens[pos]
-        if node.name != "<function-token>" and tok.value.lower() != node.name.lower():
+        if node.name != "<function-token>" and ascii_lower(tok.value) != ascii_lower(node.name):
             return []
         grouped = _consume_balanced_group(self.tokens, pos + 1, ")")
         if grouped is None:
             return []
         inner_tokens, next_pos = grouped
-        fn_name = serialize_ident(tok.value.lower())
+        fn_name = serialize_ident(ascii_lower(tok.value))
 
         if node.arg is None:
             if not inner_tokens:
@@ -549,7 +551,7 @@ class _TokenMatcher:
     def _match_font_style_tokens(self, pos: int, *, is_descriptor: bool) -> list[tuple[int, str]]:
         if pos >= len(self.tokens) or self.tokens[pos].kind != "ident":
             return []
-        kw = self.tokens[pos].value.lower()
+        kw = ascii_lower(self.tokens[pos].value)
         if kw in ("normal", "italic", "left", "right"):
             return [(pos + 1, kw)]
         if is_descriptor and kw == "auto":
@@ -628,9 +630,9 @@ class _TokenMatcher:
             if (
                 kind in ("<length>", "<length-percentage>")
                 and tok.kind == "function"
-                and tok.value.lower() in self.calc_context_functions
+                and ascii_lower(tok.value) in self.calc_context_functions
             ):
-                fn_low = tok.value.lower()
+                fn_low = ascii_lower(tok.value)
                 fn_node = lookup_value_node(f"<{fn_low}()>", False)
                 if fn_node is not None:
                     return self.match_node(fn_node, pos)
@@ -662,8 +664,10 @@ class _TokenMatcher:
             ):
                 val = int(tok.num) if tok.is_integer else tok.num
                 return [(pos + 1, serialize_number(val))]
-            if tok.kind == "ident" and tok.value.lower() in self.calc_context_keywords:
-                return [(pos + 1, tok.value.lower())]
+            if tok.kind == "ident":
+                kw_low = ascii_lower(tok.value)
+                if kw_low in self.calc_context_keywords:
+                    return [(pos + 1, kw_low)]
             return []
 
         if kind == "<percentage>":
@@ -695,7 +699,7 @@ class _TokenMatcher:
                     return [(pos + 1, "0px")]
                 return []
             if tok.kind == "dimension" and tok.num is not None and math.isfinite(tok.num):
-                canon_u = lower_map.get(tok.unit.lower())
+                canon_u = lower_map.get(ascii_lower(tok.unit))
                 if canon_u is None or canon_u not in allowed_units:
                     return []
                 check_val = tok.num
@@ -765,7 +769,7 @@ class _TokenMatcher:
                 if pos + 1 < len(self.tokens):
                     nxt = self.tokens[pos + 1]
                     if nxt.kind == "ident":
-                        low = nxt.value.lower()
+                        low = ascii_lower(nxt.value)
                         if low == "on":
                             results.insert(0, (pos + 2, tag_s))
                         elif low == "off":
@@ -787,12 +791,12 @@ class _TokenMatcher:
         if kind in ("<url>", "<url-token>"):
             if tok.kind == "url":
                 return [(pos + 1, serialize_url(tok.value, options=self.options))]
-            if tok.kind == "function" and tok.value.lower() in ("url", "src"):
+            if tok.kind == "function" and ascii_lower(tok.value) in ("url", "src"):
                 grouped = _consume_balanced_group(self.tokens, pos + 1, ")")
                 if grouped is not None:
                     inner_toks, next_pos = grouped
                     if len(inner_toks) == 1 and inner_toks[0].kind == "string":
-                        fn_low = tok.value.lower()
+                        fn_low = ascii_lower(tok.value)
                         str_s = serialize_string(inner_toks[0].value, options=self.options)
                         return [(next_pos, f"{fn_low}({str_s})")]
             return []
@@ -809,7 +813,7 @@ class _TokenMatcher:
 
         if kind == "<custom-ident>":
             if tok.kind == "ident":
-                low = tok.value.lower()
+                low = ascii_lower(tok.value)
                 if low in RESERVED_CUSTOM_IDENT_KEYWORDS or low in self.forbidden_custom_idents:
                     return []
                 return [(pos + 1, serialize_ident(tok.value))]
@@ -817,17 +821,17 @@ class _TokenMatcher:
 
         if kind in ("<generic-family>", "<generic-font-family>"):
             if tok.kind == "ident":
-                low = tok.value.lower()
+                low = ascii_lower(tok.value)
                 if low in GENERIC_FAMILY_KEYWORDS or (
                     low.startswith("-webkit-") and low[8:] in GENERIC_FAMILY_KEYWORDS
                 ):
                     return [(pos + 1, low)]
-            elif tok.kind == "function" and tok.value.lower() == "generic":
+            elif tok.kind == "function" and ascii_lower(tok.value) == "generic":
                 grouped = _consume_balanced_group(self.tokens, pos + 1, ")")
                 if grouped is not None:
                     inner_toks, next_pos = grouped
                     if len(inner_toks) == 1 and inner_toks[0].kind == "ident":
-                        arg_low = inner_toks[0].value.lower()
+                        arg_low = ascii_lower(inner_toks[0].value)
                         if arg_low in GENERIC_SCRIPT_KEYWORDS:
                             return [(next_pos, f"generic({arg_low})")]
             return []
@@ -852,14 +856,14 @@ class _TokenMatcher:
                 if not idents:
                     return []
                 if len(idents) == 1:
-                    low = idents[0].lower()
+                    low = ascii_lower(idents[0])
                     if low in RESERVED_CUSTOM_IDENT_KEYWORDS or low in GENERIC_FAMILY_KEYWORDS:
                         return []
                 else:
-                    if any(w.lower() in GENERIC_FAMILY_KEYWORDS for w in idents):
+                    if any(ascii_lower(w) in GENERIC_FAMILY_KEYWORDS for w in idents):
                         return []
                     if not self.allow_css_wide_in_multiword_family and any(
-                        w.lower() in RESERVED_CUSTOM_IDENT_KEYWORDS for w in idents
+                        ascii_lower(w) in RESERVED_CUSTOM_IDENT_KEYWORDS for w in idents
                     ):
                         return []
                 joined_name = " ".join(idents)
@@ -886,8 +890,10 @@ class _TokenMatcher:
             return []
 
         if kind == "<font-tech>":
-            if tok.kind == "ident" and tok.value.lower() in FONT_TECH_KEYWORDS:
-                return [(pos + 1, tok.value.lower())]
+            if tok.kind == "ident":
+                tech_low = ascii_lower(tok.value)
+                if tech_low in FONT_TECH_KEYWORDS:
+                    return [(pos + 1, tech_low)]
             return []
 
         if kind in ("<font-src>", "<font-src-list>"):
@@ -914,7 +920,7 @@ class _TokenMatcher:
         if pos >= len(self.tokens):
             return []
         tok = self.tokens[pos]
-        if tok.kind == "function" and tok.value.lower() == "local":
+        if tok.kind == "function" and ascii_lower(tok.value) == "local":
             grouped = _consume_balanced_group(self.tokens, pos + 1, ")")
             if grouped is None:
                 return []
@@ -945,7 +951,7 @@ class _TokenMatcher:
             if (
                 cur < len(self.tokens)
                 and self.tokens[cur].kind == "function"
-                and self.tokens[cur].value.lower() == "format"
+                and ascii_lower(self.tokens[cur].value) == "format"
             ):
                 grouped = _consume_balanced_group(self.tokens, cur + 1, ")")
                 if grouped is None:
@@ -963,7 +969,7 @@ class _TokenMatcher:
             if (
                 cur < len(self.tokens)
                 and self.tokens[cur].kind == "function"
-                and self.tokens[cur].value.lower() == "tech"
+                and ascii_lower(self.tokens[cur].value) == "tech"
             ):
                 grouped = _consume_balanced_group(self.tokens, cur + 1, ")")
                 if grouped is None:
@@ -1024,8 +1030,9 @@ def _node_matches_single_value(
             raw = value
         else:
             return None
-        if raw.strip().lower() == node.name.lower():
-            return node.name.lower()
+        kw_name = ascii_lower(node.name)
+        if ascii_lower(raw.strip()) == kw_name:
+            return kw_name
         return None
 
     if isinstance(node, DelimNode):
@@ -1046,7 +1053,7 @@ def _node_matches_single_value(
     if isinstance(node, FunctionNode):
         if (
             isinstance(value, GenericFamily)
-            and node.name.lower() == "generic"
+            and ascii_lower(node.name) == "generic"
             and node.arg is not None
         ):
             rendered_gen = serialize_generic_family(value)
@@ -1662,10 +1669,10 @@ def evaluate_canonicalize(
         if (
             len(non_ws) == 1
             and non_ws[0].kind == "ident"
-            and non_ws[0].value.lower() in CSS_WIDE_KEYWORDS
+            and ascii_lower(non_ws[0].value) in CSS_WIDE_KEYWORDS
             and at_rule is None
         ):
-            return non_ws[0].value.lower()
+            return ascii_lower(non_ws[0].value)
         try:
             if _contains_global_substitution(non_ws) and at_rule is None:
                 return format_token_sequence(non_ws, options=options)
@@ -1681,7 +1688,7 @@ def evaluate_canonicalize(
 
     if target == "font-language-override":
         if len(non_ws) == 1 and non_ws[0].kind == "ident":
-            kw_low = non_ws[0].value.lower()
+            kw_low = ascii_lower(non_ws[0].value)
             if kw_low in CSS_WIDE_KEYWORDS and at_rule is None:
                 return kw_low
             return serialize_font_language_override(
@@ -1706,7 +1713,7 @@ def evaluate_canonicalize(
         at_rule is not None
         and len(non_ws) == 1
         and non_ws[0].kind == "ident"
-        and non_ws[0].value.lower() in RESERVED_CUSTOM_IDENT_KEYWORDS
+        and ascii_lower(non_ws[0].value) in RESERVED_CUSTOM_IDENT_KEYWORDS
     ):
         raise StixisValidationError(target, syntax, css_text)
 
@@ -1749,8 +1756,9 @@ def evaluate_serialize_value(
         and not (target == "font-family" and isinstance(value, str))
     ):
         raw_kw = value.value if isinstance(value, Keyword) else value
-        if raw_kw.strip().lower() in CSS_WIDE_KEYWORDS:
-            return raw_kw.strip().lower()
+        kw_low = ascii_lower(raw_kw.strip())
+        if kw_low in CSS_WIDE_KEYWORDS:
+            return kw_low
 
     if target == "unicode-range":
         return format_urange(value, options=options)
@@ -1784,7 +1792,7 @@ def evaluate_serialize_value(
         return serialize_font_feature_settings(value, options=options, target=target)
 
     if target == "font-variation-settings":
-        if isinstance(value, str) and value.strip().lower() != "normal":
+        if isinstance(value, str) and ascii_lower(value.strip()) != "normal":
             return evaluate_canonicalize(
                 target,
                 syntax,
@@ -1808,13 +1816,13 @@ def evaluate_serialize_value(
                 at_rule=at_rule,
                 options=options,
             )
-        if isinstance(value, str) and value.strip().lower() == "normal":
+        if isinstance(value, str) and ascii_lower(value.strip()) == "normal":
             return "normal"
         return serialize_font_language_override(value, options=options, target=target)
 
     if (target == "src" and is_font_face) or target == "<font-src-list>":
         if isinstance(value, str) and (
-            value.strip().lower().startswith(("url(", "local(")) or "," in value
+            ascii_lower(value.strip()).startswith(("url(", "local(")) or "," in value
         ):
             return evaluate_canonicalize(
                 target,
@@ -1827,7 +1835,7 @@ def evaluate_serialize_value(
         return serialize_font_src_list(value, options=options, target=target)
 
     if target == "<font-src>":
-        if isinstance(value, str) and value.strip().lower().startswith(("url(", "local(")):
+        if isinstance(value, str) and ascii_lower(value.strip()).startswith(("url(", "local(")):
             return evaluate_canonicalize(
                 target,
                 syntax,

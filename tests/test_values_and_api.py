@@ -6,6 +6,7 @@ import pytest
 
 from stixis import (
     Deg,
+    Dimension,
     FontFace,
     FontSrc,
     FontTechKeyword,
@@ -551,3 +552,41 @@ def test_font_face_metric_overrides_and_range_tokenization() -> None:
     ):
         with pytest.raises(StixisValidationError):
             serialize_value("font-weight", (bad_num, "900"), at_rule="@font-face")
+
+
+def test_ascii_case_insensitive_value_wrappers_and_serialize_value() -> None:
+    """Issue #149: value wrappers and `serialize_value` match CSS keywords/units ASCII case-insensitively only."""
+    opts_all = SerializationOptions(min_engines=0)
+    assert serialize_value("display", "blocK") == "block"
+    assert serialize_value("display", Keyword("blocK")) == "block"
+    assert str(GenericFamily("generic(KAI)")) == "generic(kai)"
+    assert serialize_value("animation", Keyword("bacKwards")) == "backwards"
+    assert serialize_value("voice-pitch", Dimension(10, "KHz"), options=opts_all) == "10kHz"
+
+    for bad_display in ("bloc\u212a", "BLOC\u212a", "\u0130nline", "\u0130nherit"):
+        with pytest.raises(StixisValidationError):
+            serialize_value("display", bad_display)
+        with pytest.raises(StixisValidationError):
+            serialize_value("display", Keyword(bad_display))
+
+    for target, bad_val in (
+        ("color", "o\u212alab(0.5 0.1 0.1)"),
+        ("transform", "s\u212aew(10deg)"),
+        ("<generic-family>", "generic(\u212aai)"),
+        ("<generic-family>", "generic(\u212ahmer-mul)"),
+        ("animation-fill-mode", "bac\u212awards"),
+    ):
+        with pytest.raises(StixisValidationError):
+            serialize_value(target, bad_val)
+
+    for bad_generic in ("generic(\u212aai)", "generic(\u212ahmer-mul)"):
+        with pytest.raises(StixisValidationError):
+            serialize_value("font-family", Keyword(bad_generic))
+        with pytest.raises(StixisValidationError):
+            GenericFamily(bad_generic)
+
+    with pytest.raises(StixisValidationError):
+        serialize_value("voice-pitch", Dimension(10, "\u212aHz"), options=opts_all)
+
+    assert serialize_value("animation", "bac\u212awards") == "bac\u212awards"
+    assert serialize_value("animation", Keyword("bac\u212awards")) == "bac\u212awards"

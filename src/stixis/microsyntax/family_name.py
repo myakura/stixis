@@ -6,6 +6,7 @@ from typing import Any
 
 from stixis._syntax.serialize import (
     RESERVED_CUSTOM_IDENT_KEYWORDS,
+    ascii_lower,
     serialize_ident,
     serialize_string,
 )
@@ -36,7 +37,7 @@ def is_valid_unquoted_family_name(name: str) -> bool:
             return False
         if w.startswith("--"):
             return False
-        lower = w.lower()
+        lower = ascii_lower(w)
         if lower in RESERVED_CUSTOM_IDENT_KEYWORDS or lower in GENERIC_FAMILY_KEYWORDS:
             return False
     return True
@@ -58,7 +59,7 @@ def serialize_generic_family(
     else:
         raise StixisValidationError(target, expected_syntax, value)
 
-    lower = raw.strip().lower()
+    lower = ascii_lower(raw.strip())
     if lower in GENERIC_FAMILY_KEYWORDS:
         return lower
     if lower.startswith("generic(") and lower.endswith(")"):

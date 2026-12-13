@@ -5,6 +5,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
 
+from stixis._syntax.serialize import ascii_lower
+
 
 @dataclass(frozen=True, slots=True)
 class ValueNode:
@@ -671,7 +673,7 @@ def _collect_grammar_keywords(
     if visited is None:
         visited = set()
     if isinstance(node, KeywordNode):
-        return frozenset({node.name.lower()}) if node.name else frozenset()
+        return frozenset({ascii_lower(node.name)}) if node.name else frozenset()
     if isinstance(node, (JuxtaposeNode, AllOfNode, AnyOrderNode, ExclusiveOrNode)):
         out: set[str] = set()
         for child in node.items:
@@ -699,7 +701,7 @@ def _collect_grammar_calc_functions(
     if visited is None:
         visited = set()
     if isinstance(node, FunctionNode):
-        fn_low = node.name.lower()
+        fn_low = ascii_lower(node.name)
         base = frozenset({fn_low}) if fn_low in ("anchor", "anchor-size") else frozenset()
         if node.arg is not None:
             return base | _collect_grammar_calc_functions(node.arg, specs_lookup, visited)

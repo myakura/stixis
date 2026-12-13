@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from stixis._syntax.serialize import serialize_string, serialize_url
+from stixis._syntax.serialize import ascii_lower, serialize_string, serialize_url
 from stixis.errors import StixisValidationError
 from stixis.microsyntax.family_name import serialize_family_name
 from stixis.options import DEFAULT_OPTIONS, SerializationOptions
@@ -89,7 +89,7 @@ def serialize_font_format(
     if not raw:
         raise StixisValidationError(target, expected_syntax, fmt)
 
-    lower = raw.lower()
+    lower = ascii_lower(raw)
     if is_quoted:
         return f"format({serialize_string(raw, options=options)})"
 
@@ -127,7 +127,7 @@ def serialize_font_tech(
             raw = item
         else:
             raise StixisValidationError(target, expected_syntax, tech)
-        lower = raw.strip().lower()
+        lower = ascii_lower(raw.strip())
         if lower not in FONT_TECH_KEYWORDS:
             raise StixisValidationError(target, expected_syntax, item)
         normalized.append(lower)

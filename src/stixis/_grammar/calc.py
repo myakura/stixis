@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from stixis._generated.units import LOWER_TO_CANONICAL_UNIT
 from stixis._grammar.targets import lookup_value_node
 from stixis._syntax.serialize import (
+    ascii_lower,
     format_token_sequence,
     serialize_ident,
     serialize_number,
@@ -435,12 +436,12 @@ def _parse_calc_value_node(
     if tok.kind == "dimension":
         if tok.num is None or not math.isfinite(tok.num):
             return None
-        canon_u = ALL_LOWER_TO_CANONICAL_UNIT.get(tok.unit.lower())
+        canon_u = ALL_LOWER_TO_CANONICAL_UNIT.get(ascii_lower(tok.unit))
         if canon_u is None:
             return None
         return _CalcNumeric(float(tok.num), canon_u), pos + 1
     if tok.kind == "ident":
-        low = tok.value.lower()
+        low = ascii_lower(tok.value)
         if low in CALC_KEYWORDS or low in extra_keywords:
             return _CalcAtom(low), pos + 1
         return None
@@ -459,7 +460,7 @@ def _parse_calc_value_node(
             return None
         return inner_node, next_pos
     if tok.kind == "function":
-        fn_low = tok.value.lower()
+        fn_low = ascii_lower(tok.value)
         if fn_low == "calc":
             grouped = _consume_balanced_group(tokens, pos + 1, ")")
             if grouped is None:
@@ -686,7 +687,7 @@ def _is_math_function_token(
     """If `tokens[pos]` starts a valid CSS math function (`calc(...)`, `min(...)`, etc.), return `(serialized, next_pos)`."""
     if pos >= len(tokens) or tokens[pos].kind != "function":
         return None
-    fn_name = tokens[pos].value.lower()
+    fn_name = ascii_lower(tokens[pos].value)
     if fn_name not in MATH_FUNCTIONS:
         return None
     grouped = _consume_balanced_group(tokens, pos + 1, ")")
@@ -780,7 +781,7 @@ def _is_math_function_token(
                 idx in (0, 2)
                 and len(arg) == 1
                 and arg[0].kind == "ident"
-                and arg[0].value.lower() == "none"
+                and ascii_lower(arg[0].value) == "none"
             ):
                 rendered_args.append("none")
             else:
@@ -798,9 +799,9 @@ def _is_math_function_token(
             len(args) >= 2
             and len(args[0]) == 1
             and args[0][0].kind == "ident"
-            and args[0][0].value.lower() in ROUNDING_STRATEGY_KEYWORDS
+            and ascii_lower(args[0][0].value) in ROUNDING_STRATEGY_KEYWORDS
         ):
-            rendered_args.append(args[0][0].value.lower())
+            rendered_args.append(ascii_lower(args[0][0].value))
             sum_args = args[1:]
         else:
             sum_args = args
@@ -821,7 +822,7 @@ def _is_math_function_token(
             return None
         size_keywords = extra_keywords | frozenset({"size"})
         if len(args[0]) == 1 and args[0][0].kind == "ident":
-            rendered_args.append(serialize_ident(args[0][0].value.lower()))
+            rendered_args.append(serialize_ident(ascii_lower(args[0][0].value)))
         else:
             s0 = _parse_full_calc_sum(
                 args[0],
@@ -851,6 +852,6 @@ def _is_math_function_token(
 def _contains_global_substitution(tokens: Sequence[CssToken]) -> bool:
     """Return True if `tokens` contains `var(...)`, `env(...)`, `attr(...)`, `first-valid(...)`, or `inherit(...)`."""
     for tok in tokens:
-        if tok.kind == "function" and tok.value.lower() in GLOBAL_SUBSTITUTION_FUNCTIONS:
+        if tok.kind == "function" and ascii_lower(tok.value) in GLOBAL_SUBSTITUTION_FUNCTIONS:
             return True
     return False

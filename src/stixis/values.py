@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from stixis._syntax.serialize import (
     _is_valid_dimension_unit,
     _serialize_dimension_unit,
+    ascii_lower,
     serialize_ident,
     serialize_number,
     serialize_string,
@@ -80,7 +81,7 @@ class GenericFamily:
     def __post_init__(self) -> None:
         if not isinstance(self.name, str):
             raise StixisValidationError("<generic-family>", "<generic-family>", self.name)
-        lower = self.name.strip().lower()
+        lower = ascii_lower(self.name.strip())
         if lower in GENERIC_FAMILY_KEYWORDS:
             return
         if lower.startswith("generic(") and lower.endswith(")"):
@@ -90,7 +91,7 @@ class GenericFamily:
         raise StixisValidationError("<generic-family>", "<generic-family>", self.name)
 
     def __str__(self) -> str:
-        lower = self.name.strip().lower()
+        lower = ascii_lower(self.name.strip())
         if lower.startswith("generic(") and lower.endswith(")"):
             inner = lower[8:-1].strip()
             return f"generic({serialize_ident(inner)})"

@@ -6,6 +6,7 @@ from typing import Any
 
 from stixis._generated.units import LOWER_TO_CANONICAL_UNIT, UNITS_BY_TYPE
 from stixis._syntax.serialize import (
+    ascii_lower,
     serialize_dimension,
     serialize_number,
     serialize_percentage,
@@ -51,7 +52,7 @@ def _tokenize_value(
 
 def angle_to_deg(val: float, unit: str) -> float:
     """Convert an angle value in `deg`, `grad`, `rad`, or `turn` to degrees for range validation."""
-    u = unit.lower()
+    u = ascii_lower(unit)
     if u == "deg":
         return val
     if u == "grad":
@@ -82,11 +83,12 @@ def serialize_angle_value(
         if len(tokens) != 1 or tokens[0].kind != "dimension" or tokens[0].num is None:
             raise StixisValidationError(target, expected_syntax, value)
         num = tokens[0].num
-        unit = tokens[0].unit.lower()
+        unit = ascii_lower(tokens[0].unit)
     else:
         raise StixisValidationError(target, expected_syntax, value)
 
-    if unit.lower() not in ANGLE_UNITS_LOWER:
+    unit_lower = ascii_lower(unit)
+    if unit_lower not in ANGLE_UNITS_LOWER:
         raise StixisValidationError(target, expected_syntax, value)
 
     if isinstance(num, float):
@@ -99,14 +101,14 @@ def serialize_angle_value(
         except OverflowError as exc:
             raise StixisValidationError(target, expected_syntax, value) from exc
 
-    deg = angle_to_deg(fnum, unit)
+    deg = angle_to_deg(fnum, unit_lower)
     if min_deg is not None and deg < min_deg - 1e-9:
         raise StixisValidationError(target, expected_syntax, value)
     if max_deg is not None and deg > max_deg + 1e-9:
         raise StixisValidationError(target, expected_syntax, value)
 
     serialized = serialize_dimension(
-        Dimension(num, unit.lower()),
+        Dimension(num, unit_lower),
         allowed_units=ANGLE_UNITS,
         lower_to_canonical=ANGLE_UNITS_LOWER,
         target=target,
@@ -144,7 +146,7 @@ def _serialize_weight_item(
         if len(tokens) == 1:
             tok = tokens[0]
             if tok.kind == "ident":
-                lower = tok.value.lower()
+                lower = ascii_lower(tok.value)
                 if lower in ("normal", "bold"):
                     return lower
                 if allow_relative and lower in ("bolder", "lighter"):
@@ -168,7 +170,7 @@ def serialize_font_weight(
     """Serialize `font-weight` for either a style rule or `@font-face` descriptor (`{1,2}`)."""
     if is_descriptor:
         expected_syntax = "auto | <font-weight-absolute>{1,2}"
-        if isinstance(value, (str, Keyword)) and str(value).strip().lower() == "auto":
+        if isinstance(value, (str, Keyword)) and ascii_lower(str(value).strip()) == "auto":
             return "auto"
         return serialize_one_or_two(
             value,
@@ -197,7 +199,7 @@ def _serialize_width_item(
         if len(tokens) == 1:
             tok = tokens[0]
             if tok.kind == "ident":
-                lower = tok.value.lower()
+                lower = ascii_lower(tok.value)
                 if lower in FONT_WIDTH_KEYWORDS:
                     return lower
             elif tok.kind == "percentage" and tok.num is not None:
@@ -217,7 +219,7 @@ def serialize_font_width(
     """Serialize `font-width` / `font-stretch` for either a style rule or `@font-face` descriptor (`{1,2}`)."""
     if is_descriptor:
         expected_syntax = "auto | <'font-width'>{1,2}"
-        if isinstance(value, (str, Keyword)) and str(value).strip().lower() == "auto":
+        if isinstance(value, (str, Keyword)) and ascii_lower(str(value).strip()) == "auto":
             return "auto"
         return serialize_one_or_two(
             value,
@@ -283,7 +285,7 @@ def serialize_font_style(
         tokens = _tokenize_value(value, target=target, expected_syntax=expected_syntax)
         if not tokens or tokens[0].kind != "ident":
             raise StixisValidationError(target, expected_syntax, value)
-        first_kw = tokens[0].value.lower()
+        first_kw = ascii_lower(tokens[0].value)
         if len(tokens) == 1:
             if first_kw in ("normal", "italic", "left", "right", "oblique"):
                 return first_kw
@@ -305,7 +307,7 @@ def serialize_font_style(
         if not value:
             raise StixisValidationError(target, expected_syntax, value)
         first = value[0].value if isinstance(value[0], Keyword) else value[0]
-        if isinstance(first, str) and first.strip().lower() == "oblique":
+        if isinstance(first, str) and ascii_lower(first.strip()) == "oblique":
             tail = list(value[1:])
             if not tail:
                 return "oblique"
@@ -336,7 +338,7 @@ def _serialize_metric_override_item(
         if len(tokens) == 1:
             tok = tokens[0]
             if tok.kind == "ident":
-                lower = tok.value.lower()
+                lower = ascii_lower(tok.value)
                 if lower == "normal":
                     return "normal"
                 if allow_from_font and lower == "from-font":
