@@ -3,7 +3,12 @@
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from stixis._syntax.serialize import serialize_integer, serialize_number, serialize_string
+from stixis._syntax.serialize import (
+    ascii_lower,
+    serialize_integer,
+    serialize_number,
+    serialize_string,
+)
 from stixis.errors import StixisValidationError
 from stixis.options import DEFAULT_OPTIONS, SerializationOptions
 from stixis.values import Keyword
@@ -47,13 +52,13 @@ def serialize_font_language_override(
     """Validate and serialize `font-language-override` (`normal | <string>` with 1..4 printable ASCII chars, right-trimmed)."""
     expected_syntax = "normal | <string>"
     if isinstance(value, Keyword):
-        if value.value.lower() == "normal":
+        if ascii_lower(value.value) == "normal":
             return "normal"
         raise StixisValidationError(target, expected_syntax, value)
     if not isinstance(value, str):
         raise StixisValidationError(target, expected_syntax, value)
     if is_keyword_token:
-        if value.strip().lower() == "normal":
+        if ascii_lower(value.strip()) == "normal":
             return "normal"
         raise StixisValidationError(target, expected_syntax, value)
     if len(value) < 1 or len(value) > 4:
@@ -96,7 +101,7 @@ def _format_single_feature_tag_value(
     if isinstance(val, Keyword):
         val = val.value
     if isinstance(val, str):
-        lower = val.lower()
+        lower = ascii_lower(val)
         if lower == "on":
             return tag_str
         if lower == "off":
@@ -123,12 +128,12 @@ def serialize_font_feature_settings(
     expected_syntax = "normal | <feature-tag-value>#"
 
     if isinstance(value, Keyword):
-        if value.value.lower() == "normal":
+        if ascii_lower(value.value) == "normal":
             return "normal"
         raise StixisValidationError(target, expected_syntax, value)
 
     if isinstance(value, str):
-        if value.lower() == "normal":
+        if ascii_lower(value) == "normal":
             return "normal"
         return serialize_opentype_tag(
             value, options=options, target=target, expected_syntax=expected_syntax
@@ -154,7 +159,7 @@ def serialize_font_feature_settings(
         parts = []
         for item in value:
             if isinstance(item, str):
-                if item.lower() == "normal":
+                if ascii_lower(item) == "normal":
                     raise StixisValidationError(target, expected_syntax, value)
                 parts.append(
                     _format_single_feature_tag_value(
@@ -200,12 +205,12 @@ def serialize_font_variation_settings(
     expected_syntax = "normal | [ <opentype-tag> <number> ]#"
 
     if isinstance(value, Keyword):
-        if value.value.lower() == "normal":
+        if ascii_lower(value.value) == "normal":
             return "normal"
         raise StixisValidationError(target, expected_syntax, value)
 
     if isinstance(value, str):
-        if value.lower() == "normal":
+        if ascii_lower(value) == "normal":
             return "normal"
         raise StixisValidationError(target, expected_syntax, value)
 

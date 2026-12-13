@@ -9,7 +9,9 @@ import pytest
 from stixis import (
     AtRule,
     Deg,
+    Dimension,
     FontFace,
+    GenericFamily,
     Keyword,
     SerializationOptions,
     StixisValidationError,
@@ -498,3 +500,101 @@ def test_singular_urange_and_baseline_grammar_patches() -> None:
     for unshipped_va in ("first sub", "alphabetic", "center"):
         with pytest.raises(StixisValidationError):
             canonicalize("vertical-align", unshipped_va)
+
+
+def test_ascii_case_insensitive_keyword_matching_rejects_unicode_lookalikes(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Issue #149: predefined CSS keywords, functions, units, and targets match ASCII case-insensitively only."""
+    # Valid ASCII case variations continue to match and canonicalize.
+    assert canonicalize("display", "blocK") == "block"
+    assert canonicalize("display", "BLOCK") == "block"
+    assert canonicalize("display", "Inline-Block") == "inline-block"
+    assert serialize_value("display", "blocK") == "block"
+    assert serialize_value("display", Keyword("blocK")) == "block"
+    assert "display: block;" in str(StyleRule("div", {"display": "blocK"}))
+    assert canonicalize("display", "INHERIT") == "inherit"
+    assert canonicalize("color", "OKLab(0.5 0.1 0.1)") == "oklab(0.5 0.1 0.1)"
+    assert canonicalize("transform", "sKew(10deg)") == "skew(10deg)"
+    assert canonicalize("font-family", "generic(KAI)") == "generic(kai)"
+    assert canonicalize("font-family", "GENERIC(Khmer-Mul)") == "generic(khmer-mul)"
+    assert str(GenericFamily("generic(KAI)")) == "generic(kai)"
+    assert canonicalize("animation", "bacKwards") == "backwards"
+    assert serialize_value("animation", Keyword("bacKwards")) == "backwards"
+    assert canonicalize("bacKground-color", "RED") == "red"
+    assert canonicalize("<KEYFRAMES-name>", "MyFade") == "MyFade"
+    assert str(AtRule("@KEYFRAMES", "fade")) == "@keyframes fade {}"
+
+    opts_all = SerializationOptions(min_engines=0)
+    assert canonicalize("voice-pitch", "10KHz", options=opts_all) == "10kHz"
+    assert serialize_value("voice-pitch", Dimension(10, "KHz"), options=opts_all) == "10kHz"
+    assert canonicalize("voice-pitch", "calc(10KHz + 1kHz)", options=opts_all) == "calc(11kHz)"
+
+    rc_ascii = cli_main(["check", "display", "blocK"])
+    captured = capsys.readouterr()
+    assert rc_ascii == EXIT_OK
+    assert captured.out.strip() == "block"
+
+    # Unicode case-folding lookalikes (U+212A KELVIN SIGN 'K', U+0130 'İ') are rejected.
+    for bad_display in ("bloc\u212a", "BLOC\u212a", "\u0130nline", "\u0130nherit"):
+        with pytest.raises(StixisValidationError):
+            canonicalize("display", bad_display)
+        with pytest.raises(StixisValidationError):
+            serialize_value("display", bad_display)
+        with pytest.raises(StixisValidationError):
+            serialize_value("display", Keyword(bad_display))
+        with pytest.raises(StixisValidationError):
+            StyleRule("div", {"display": bad_display})
+
+    rc_kelvin = cli_main(["check", "display", "bloc\u212a"])
+    captured = capsys.readouterr()
+    assert rc_kelvin == EXIT_VALIDATION_ERROR
+    assert "Invalid value for 'display'" in captured.err
+
+    for target, bad_val in (
+        ("color", "o\u212alab(0.5 0.1 0.1)"),
+        ("transform", "s\u212aew(10deg)"),
+        ("<generic-family>", "generic(\u212aai)"),
+        ("<generic-family>", "generic(\u212ahmer-mul)"),
+        ("animation-fill-mode", "bac\u212awards"),
+    ):
+        with pytest.raises(StixisValidationError):
+            canonicalize(target, bad_val)
+        with pytest.raises(StixisValidationError):
+            serialize_value(target, bad_val)
+
+    for bad_generic in ("generic(\u212aai)", "generic(\u212ahmer-mul)"):
+        with pytest.raises(StixisValidationError):
+            canonicalize("font-family", bad_generic)
+        with pytest.raises(StixisValidationError):
+            serialize_value("font-family", Keyword(bad_generic))
+        with pytest.raises(StixisValidationError):
+            GenericFamily(bad_generic)
+
+    for bad_freq in ("10\u212aHz", "calc(10\u212aHz + 1kHz)"):
+        with pytest.raises(StixisValidationError):
+            canonicalize("voice-pitch", bad_freq, options=opts_all)
+    with pytest.raises(StixisValidationError):
+        serialize_value("voice-pitch", Dimension(10, "\u212aHz"), options=opts_all)
+
+    with pytest.raises(StixisValidationError, match="Unknown CSS target"):
+        canonicalize("bac\u212aground-color", "red")
+    with pytest.raises(StixisValidationError):
+        StyleRule("div", {"bac\u212aground_color": "red"})
+    with pytest.raises(StixisValidationError, match="Unknown CSS target"):
+        canonicalize("<\u212aeyframes-name>", "fade")
+
+    rc_bad_at = cli_main(["inspect", "@\u212aeyframes"])
+    captured = capsys.readouterr()
+    assert rc_bad_at == EXIT_NOT_FOUND
+    assert "unknown CSS target" in captured.err
+
+    # Author-defined identifiers remain intact and are not excluded by Unicode lookalikes.
+    assert canonicalize("animation", "bac\u212awards") == "bac\u212awards"
+    assert serialize_value("animation", "bac\u212awards") == "bac\u212awards"
+    assert serialize_value("animation", Keyword("bac\u212awards")) == "bac\u212awards"
+    assert canonicalize("<custom-ident>", "BlocK") == "BlocK"
+    assert canonicalize("<custom-ident>", "bloc\u212a") == "bloc\u212a"
+    assert canonicalize("--MyProp", "bloc\u212a") == "bloc\u212a"
+    assert str(AtRule("@\u212aeyframes", "fade")) == "@\u212aeyframes fade {}"
+    assert 'font-family: "bloc\u212a";' in str(StyleRule("body", {"font_family": "bloc\u212a"}))

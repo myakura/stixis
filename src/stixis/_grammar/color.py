@@ -9,6 +9,7 @@ from stixis._grammar.vds import (
     RefNode,
     ValueNode,
 )
+from stixis._syntax.serialize import ascii_lower
 from stixis._syntax.tokenizer import CssToken
 
 __all__ = [
@@ -43,7 +44,7 @@ def extract_relative_color_rest_node(
         fn_name not in RELATIVE_COLOR_CHANNEL_KEYWORDS
         or not inner_tokens
         or inner_tokens[0].kind != "ident"
-        or inner_tokens[0].value.lower() != "from"
+        or ascii_lower(inner_tokens[0].value) != "from"
         or not isinstance(node.arg, JuxtaposeNode)
         or len(node.arg.items) < 2
     ):

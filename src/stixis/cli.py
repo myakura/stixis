@@ -16,6 +16,7 @@ from stixis._generated.specs import (
     PROPERTY_SYNTAXES,
 )
 from stixis._grammar.targets import normalize_identifier_key, resolve_target_syntax
+from stixis._syntax.serialize import ascii_lower
 from stixis.api import canonicalize
 from stixis.errors import StixisError
 from stixis.options import SerializationOptions
@@ -181,7 +182,7 @@ def _inspect_target(raw_target: str, *, at_rule: str | None = None) -> _InspectI
         return None
 
     if at_rule is None and target.startswith("@") and "/" not in target:
-        norm_at = target.lower()
+        norm_at = ascii_lower(target)
         if norm_at not in ATRULE_DESCRIPTORS and norm_at not in ATRULE_PRELUDE_SYNTAXES:
             return None
         descs = ATRULE_DESCRIPTORS.get(norm_at, {})

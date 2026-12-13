@@ -369,7 +369,7 @@ def tokenize_css(text: str, *, preserve_whitespace: bool = False) -> list[CssTok
             ident, pos = _consume_ident_sequence(normalized, pos)
             if pos < n and normalized[pos] == "(":
                 pos += 1
-                if ident.lower() == "url":
+                if ident.isascii() and ident.lower() == "url":
                     look = pos
                     while look < n and normalized[look] in (" ", "\t", "\n"):
                         look += 1

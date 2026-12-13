@@ -32,6 +32,7 @@ __all__ = [
     "RESERVED_CUSTOM_IDENT_KEYWORDS",
     "_is_valid_dimension_unit",
     "_serialize_dimension_unit",
+    "ascii_lower",
     "canonicalize_unit",
     "check_numeric_bounds",
     "escape_char",
@@ -50,6 +51,19 @@ __all__ = [
     "serialize_url",
     "serialize_url_modifier",
 ]
+
+
+_ASCII_LOWER_TABLE = str.maketrans(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+    "abcdefghijklmnopqrstuvwxyz",
+)
+
+
+def ascii_lower(value: str) -> str:
+    """Lowercase ASCII letters (`A-Z` -> `a-z`) without Unicode case folding (`css-values-4` §4.1)."""
+    if value.isascii():
+        return value.lower()
+    return value.translate(_ASCII_LOWER_TABLE)
 
 
 def escape_code_point(cp: int) -> str:
@@ -112,7 +126,7 @@ def serialize_custom_ident(
     """Validate and serialize a `<custom-ident>`, rejecting CSS-wide and context-forbidden keywords."""
     if not isinstance(value, str) or value == "":
         raise StixisValidationError("<custom-ident>", "<custom-ident>", value)
-    lower = value.lower()
+    lower = ascii_lower(value)
     if lower in RESERVED_CUSTOM_IDENT_KEYWORDS or lower in forbidden_keywords:
         raise StixisValidationError("<custom-ident>", "<custom-ident>", value)
     return serialize_ident(value)
@@ -351,10 +365,10 @@ def canonicalize_unit(
     expected_syntax: str,
     raw_value: Any,
 ) -> str:
-    """Validate a unit against `allowed_units` (case-insensitively) and return its canonical casing."""
+    """Validate a unit against `allowed_units` (ASCII case-insensitively) and return its canonical casing."""
     if unit in allowed_units:
         return unit
-    canon = lower_to_canonical.get(unit.lower())
+    canon = lower_to_canonical.get(ascii_lower(unit))
     if canon is not None:
         return canon
     raise StixisValidationError(target, expected_syntax, raw_value)
