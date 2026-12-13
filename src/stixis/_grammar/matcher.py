@@ -489,47 +489,22 @@ class _TokenMatcher:
                     return []
             return [(end_pos, ", ".join(rc)) for end_pos, rc in c_states]
 
-        if self.preserve_selector_whitespace:
-            span_states: list[tuple[int, list[tuple[int, int, str]]]] = [(pos, [])]
-            for child in items:
-                next_span_states: list[tuple[int, list[tuple[int, int, str]]]] = []
-                span_seen: set[tuple[int, tuple[tuple[int, int, str], ...]]] = set()
-                for cur_pos, parts in span_states:
-                    for nxt_pos, rendered in self.match_node(
-                        child, cur_pos, min_override, max_override
-                    ):
-                        new_parts = (
-                            [*parts, (cur_pos, nxt_pos, rendered)]
-                            if rendered != "" and nxt_pos > cur_pos
-                            else parts
-                        )
-                        span_key = (nxt_pos, tuple(new_parts))
-                        if span_key not in span_seen:
-                            span_seen.add(span_key)
-                            next_span_states.append((nxt_pos, new_parts))
-                span_states = next_span_states
-                if not span_states:
-                    return []
-
-            span_out: list[tuple[int, str]] = []
-            seen_out: set[tuple[int, str]] = set()
-            for end_pos, parts in span_states:
-                pair = (end_pos, self._join_selector_parts(parts))
-                if pair not in seen_out:
-                    seen_out.add(pair)
-                    span_out.append(pair)
-            return span_out
-
-        states: list[tuple[int, list[str]]] = [(pos, [])]
+        use_spans = self.preserve_selector_whitespace
+        states: list[tuple[int, list[tuple[int, int, str]]]] = [(pos, [])]
         for child in items:
-            next_states: list[tuple[int, list[str]]] = []
-            seen: set[tuple[int, tuple[str, ...]]] = set()
+            next_states: list[tuple[int, list[tuple[int, int, str]]]] = []
+            seen: set[tuple[int, tuple[tuple[int, int, str], ...] | tuple[str, ...]]] = set()
             for cur_pos, parts in states:
                 for nxt_pos, rendered in self.match_node(
                     child, cur_pos, min_override, max_override
                 ):
-                    new_parts = parts + ([rendered] if rendered != "" else [])
-                    key = (nxt_pos, tuple(new_parts))
+                    include_part = rendered != "" and (not use_spans or nxt_pos > cur_pos)
+                    new_parts = [*parts, (cur_pos, nxt_pos, rendered)] if include_part else parts
+                    key: tuple[int, tuple[tuple[int, int, str], ...] | tuple[str, ...]] = (
+                        (nxt_pos, tuple(new_parts))
+                        if use_spans
+                        else (nxt_pos, tuple(text for _, _, text in new_parts))
+                    )
                     if key not in seen:
                         seen.add(key)
                         next_states.append((nxt_pos, new_parts))
@@ -538,9 +513,20 @@ class _TokenMatcher:
                 return []
 
         out: list[tuple[int, str]] = []
+        seen_out: set[tuple[int, str]] = set()
         for end_pos, parts in states:
-            joined = _join_serialized_parts(parts)
-            out.append((end_pos, joined))
+            joined = (
+                self._join_selector_parts(parts)
+                if use_spans
+                else _join_serialized_parts([text for _, _, text in parts])
+            )
+            pair = (end_pos, joined)
+            if use_spans:
+                if pair not in seen_out:
+                    seen_out.add(pair)
+                    out.append(pair)
+            else:
+                out.append(pair)
         return out
 
     def _match_unordered(
@@ -611,49 +597,13 @@ class _TokenMatcher:
             out.append((pos, ""))
             return out
 
-        if self.preserve_selector_whitespace and not node.comma_separated:
-            span_results: list[tuple[int, list[tuple[int, int, str]]]] = []
-            if node.min_count == 0:
-                span_results.append((pos, []))
-
-            span_queue: list[tuple[int, list[tuple[int, int, str]]]] = [(pos, [])]
-            span_seen: set[tuple[int, tuple[tuple[int, int, str], ...]]] = set()
-
-            while span_queue:
-                cur_pos, acc = span_queue.pop()
-                count = len(acc)
-                if node.max_count is not None and count >= node.max_count:
-                    continue
-
-                child_matches = self.match_node(node.child, cur_pos, min_override, max_override)
-                for nxt_pos, rendered in child_matches:
-                    if nxt_pos == cur_pos:
-                        continue
-                    new_acc = [*acc, (cur_pos, nxt_pos, rendered)]
-                    span_key = (nxt_pos, tuple(new_acc))
-                    if span_key in span_seen:
-                        continue
-                    span_seen.add(span_key)
-                    if len(new_acc) >= node.min_count:
-                        span_results.append((nxt_pos, new_acc))
-                    span_queue.append((nxt_pos, new_acc))
-
-            span_pairs: list[tuple[int, str]] = []
-            seen_span_pairs: set[tuple[int, str]] = set()
-            for end_pos, items in sorted(span_results, key=lambda x: -x[0]):
-                joined = self._join_selector_parts(items)
-                pair = (end_pos, joined)
-                if pair not in seen_span_pairs:
-                    seen_span_pairs.add(pair)
-                    span_pairs.append(pair)
-            return span_pairs
-
-        results: list[tuple[int, list[str]]] = []
+        use_spans = self.preserve_selector_whitespace and not node.comma_separated
+        results: list[tuple[int, list[tuple[int, int, str]]]] = []
         if node.min_count == 0:
             results.append((pos, []))
 
-        queue: list[tuple[int, list[str]]] = [(pos, [])]
-        seen: set[tuple[int, tuple[str, ...]]] = set()
+        queue: list[tuple[int, list[tuple[int, int, str]]]] = [(pos, [])]
+        seen: set[tuple[int, tuple[tuple[int, int, str], ...] | tuple[str, ...]]] = set()
         seen_comma: set[tuple[int, int]] = set()
 
         while queue:
@@ -673,6 +623,7 @@ class _TokenMatcher:
             for nxt_pos, rendered in child_matches:
                 if nxt_pos == next_start:
                     continue
+                new_acc = [*acc, (next_start, nxt_pos, rendered)]
                 if node.comma_separated and count > 0:
                     if nxt_pos in seen_nxt_pos:
                         continue
@@ -682,11 +633,14 @@ class _TokenMatcher:
                         continue
                     seen_comma.add(ckey)
                 else:
-                    key = (nxt_pos, tuple(acc + [rendered]))
+                    key: tuple[int, tuple[tuple[int, int, str], ...] | tuple[str, ...]] = (
+                        (nxt_pos, tuple(new_acc))
+                        if use_spans
+                        else (nxt_pos, tuple(text for _, _, text in new_acc))
+                    )
                     if key in seen:
                         continue
                     seen.add(key)
-                new_acc = acc + [rendered]
                 if len(new_acc) >= node.min_count:
                     results.append((nxt_pos, new_acc))
                 queue.append((nxt_pos, new_acc))
@@ -695,7 +649,11 @@ class _TokenMatcher:
         out_pairs: list[tuple[int, str]] = []
         seen_pairs: set[tuple[int, str]] = set()
         for end_pos, items in sorted(results, key=lambda x: -x[0]):
-            joined = sep.join(s for s in items if s != "")
+            joined = (
+                self._join_selector_parts(items)
+                if use_spans
+                else sep.join(text for _, _, text in items if text != "")
+            )
             pair = (end_pos, joined)
             if pair not in seen_pairs:
                 seen_pairs.add(pair)
