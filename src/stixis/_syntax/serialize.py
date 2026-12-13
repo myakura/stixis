@@ -31,6 +31,7 @@ __all__ = [
     "CSS_WIDE_KEYWORDS",
     "RESERVED_CUSTOM_IDENT_KEYWORDS",
     "_is_valid_dimension_unit",
+    "_needs_token_boundary_space",
     "_serialize_dimension_unit",
     "ascii_lower",
     "canonicalize_unit",
@@ -442,64 +443,135 @@ def _serialize_dimension_unit(unit: str) -> str:
     return serialize_ident(unit)
 
 
+_IDENT_LIKE_PREV_KINDS: frozenset[str] = frozenset({"ident", "at-keyword", "hash", "dimension"})
+_IDENT_START_CUR_KINDS: frozenset[str] = frozenset({"ident", "function", "url", "CDC"})
+_NUMERIC_CUR_KINDS: frozenset[str] = frozenset({"number", "percentage", "dimension"})
+
+
+def _needs_token_boundary_space(
+    prev: CssToken,
+    tok: CssToken,
+    *,
+    tok_text: str = "",
+) -> bool:
+    """Return True if concatenating `prev` and `tok` without whitespace would change CSS Syntax 3 §9 tokenization."""
+    pk = prev.kind
+    tk = tok.kind
+    pv = prev.value
+    tv = tok.value
+
+    if pk in _IDENT_LIKE_PREV_KINDS or (pk == "delim" and pv in ("#", "-")):
+        if tk in _IDENT_START_CUR_KINDS or (tk == "delim" and tv in ("-", "\\")):
+            return True
+        if pk == "ident" and (tk == "(" or (pv == "--" and tk == "delim" and tv == ">")):
+            return True
+        if tk in _NUMERIC_CUR_KINDS:
+            return not tok_text.startswith("+")
+        return False
+
+    if pk == "number":
+        return (
+            tk in _IDENT_START_CUR_KINDS
+            or tk in _NUMERIC_CUR_KINDS
+            or (tk == "delim" and tv == "%")
+        )
+
+    if pk == "delim" and pv == "@":
+        return tk in _IDENT_START_CUR_KINDS or (tk == "delim" and tv in ("-", "\\"))
+
+    if pk == "delim" and pv in (".", "+"):
+        return tk in _NUMERIC_CUR_KINDS
+
+    if pk == "delim" and pv == "/":
+        return tk == "delim" and tv == "*"
+
+    if pk == "delim" and pv == "*":
+        return tk == "delim" and tv == "/"
+
+    if pk == "delim" and pv == "<":
+        return tk == "delim" and tv == "!"
+
+    return False
+
+
 def format_token_sequence(
     tokens: Sequence[CssToken],
     *,
     options: SerializationOptions = DEFAULT_OPTIONS,
+    preserve_whitespace: bool = False,
 ) -> str:
     """Serialize a validated sequence of `CssToken`s into canonical CSSOM string form."""
     out: list[str] = []
     prev: CssToken | None = None
+    saw_ws = False
 
     for tok in tokens:
         if tok.kind == "whitespace":
+            saw_ws = True
             continue
 
-        need_space = prev is not None and not (
-            prev.kind in ("function", "(", "[")
-            or tok.kind in (")", "]", "comma", "semicolon", "colon")
-        )
-
-        if need_space:
-            out.append(" ")
+        has_ws = saw_ws or tok.ws_before
+        saw_ws = False
 
         if tok.kind == "ident":
-            out.append(serialize_ident(tok.value))
+            tok_text = serialize_ident(tok.value)
         elif tok.kind == "function":
-            out.append(f"{serialize_ident(tok.value)}(")
+            tok_text = f"{serialize_ident(tok.value)}("
         elif tok.kind == "(":
-            out.append("(")
+            tok_text = "("
         elif tok.kind == ")":
-            out.append(")")
+            tok_text = ")"
         elif tok.kind == "at-keyword":
-            out.append(f"@{serialize_ident(tok.value)}")
+            tok_text = f"@{serialize_ident(tok.value)}"
         elif tok.kind == "hash":
             if tok.hash_type == "id":
-                out.append(f"#{serialize_ident(tok.value)}")
+                tok_text = f"#{serialize_ident(tok.value)}"
             else:
-                out.append(f"#{serialize_unrestricted_ident(tok.value)}")
+                tok_text = f"#{serialize_unrestricted_ident(tok.value)}"
         elif tok.kind == "string":
-            out.append(serialize_string(tok.value, options=options))
+            tok_text = serialize_string(tok.value, options=options)
         elif tok.kind == "url":
-            out.append(serialize_url(tok.value, options=options))
+            tok_text = serialize_url(tok.value, options=options)
         elif tok.kind == "number":
             assert tok.num is not None
             val = int(tok.num) if tok.is_integer and math.isfinite(tok.num) else tok.num
-            out.append(serialize_number(val))
+            sign = "+" if preserve_whitespace and tok.value.startswith("+") else ""
+            tok_text = f"{sign}{serialize_number(val)}"
         elif tok.kind == "percentage":
             assert tok.num is not None
             val = int(tok.num) if tok.is_integer and math.isfinite(tok.num) else tok.num
+            sign = "+" if preserve_whitespace and tok.value.startswith("+") else ""
             num_s = serialize_number(val)
-            out.append(f"{num_s}%")
+            tok_text = f"{sign}{num_s}%"
         elif tok.kind == "dimension":
             assert tok.num is not None
             assert tok.unit is not None
             val = int(tok.num) if tok.is_integer and math.isfinite(tok.num) else tok.num
+            sign = "+" if preserve_whitespace and tok.value.startswith("+") else ""
             num_s = serialize_number(val)
-            out.append(f"{num_s}{_serialize_dimension_unit(tok.unit)}")
+            tok_text = f"{sign}{num_s}{_serialize_dimension_unit(tok.unit)}"
         else:
-            out.append(tok.value)
+            tok_text = tok.value
 
+        if prev is None:
+            need_space = False
+        elif preserve_whitespace:
+            if prev.kind in ("function", "(", "[") or tok.kind in (")", "]", "comma", "semicolon"):
+                need_space = False
+            elif prev.kind == "comma":
+                need_space = True
+            else:
+                need_space = has_ws or _needs_token_boundary_space(prev, tok, tok_text=tok_text)
+        else:
+            need_space = not (
+                prev.kind in ("function", "(", "[")
+                or tok.kind in (")", "]", "comma", "semicolon", "colon")
+            )
+
+        if need_space:
+            out.append(" ")
+
+        out.append(tok_text)
         prev = tok
 
     return "".join(out)

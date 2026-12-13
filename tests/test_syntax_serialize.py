@@ -218,3 +218,59 @@ def test_format_token_sequence_preserves_function_name_casing() -> None:
 
     u_mod = Url("a.png", modifiers=("--MyMod(AbC)", "Integrity(sha256-AbC)"))
     assert str(u_mod) == 'url("a.png" --MyMod(AbC) Integrity(sha256-AbC))'
+
+
+def test_format_token_sequence_preserve_whitespace_mode_and_token_boundaries() -> None:
+    """Issue #153: opt-in `preserve_whitespace=True` keeps meaningful selector whitespace and CSS Syntax 3 §9 boundaries."""
+    from stixis._syntax.serialize import format_token_sequence
+    from stixis._syntax.tokenizer import tokenize_css
+
+    # Default mode remains unchanged for non-selector token streams.
+    assert format_token_sequence(tokenize_css("a:hover")) == "a: hover"
+    assert format_token_sequence(tokenize_css(".a")) == ". a"
+    assert format_token_sequence(tokenize_css("calc(1px - var(--x))")) == "calc(1px - var(--x))"
+
+    # Whitespace-preserving mode distinguishes compound selectors from descendant combinators.
+    for raw, expected in (
+        (".a", ".a"),
+        (".a.b", ".a.b"),
+        (".a .b", ".a .b"),
+        ("a:hover", "a:hover"),
+        ("a :hover", "a :hover"),
+        ("a::before", "a::before"),
+        ("a ::before", "a ::before"),
+        ("a[href]", "a[href]"),
+        ("a [href]", "a [href]"),
+        ("#id.a", "#id.a"),
+        ("#id .a", "#id .a"),
+        ("a.b, .c > .d", "a.b, .c > .d"),
+        (".a,.b", ".a, .b"),
+        ("( .a , .b )", "(.a, .b)"),
+        ("2n+1", "2n+1"),
+        ("n+1", "n+1"),
+        ("-n+3", "-n+3"),
+        ("2n + 1 of .a .b", "2n + 1 of .a .b"),
+        ("--MyFunc(.a.b, .c .d)", "--MyFunc(.a.b, .c .d)"),
+    ):
+        assert format_token_sequence(tokenize_css(raw), preserve_whitespace=True) == expected
+        assert (
+            format_token_sequence(
+                tokenize_css(raw, preserve_whitespace=True), preserve_whitespace=True
+            )
+            == expected
+        )
+
+    # CSS Syntax 3 §9 token-boundary hazards still get separated even without input whitespace.
+    for raw, expected in (
+        ("a/**/b", "a b"),
+        ("a/**/(b)", "a (b)"),
+        ("-/**/var(--x)", "- var(--x)"),
+        ("#/**/foo", "# foo"),
+        ("1/**/px", "1 px"),
+        ("--/**/>", "-- >"),
+        ("/**//**///**/*", "/ *"),
+        ("*/**//", "* /"),
+    ):
+        rendered = format_token_sequence(tokenize_css(raw), preserve_whitespace=True)
+        assert rendered == expected
+        assert [t.kind for t in tokenize_css(rendered)] == [t.kind for t in tokenize_css(raw)]
