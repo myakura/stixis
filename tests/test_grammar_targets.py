@@ -981,3 +981,55 @@ def test_ref_memoization_respects_context_bounds_and_recursion_guards(
         )
         == "x y"
     )
+
+
+def test_multi_item_shorthands_preserve_first_match_order() -> None:
+    """PR #157 follow-up: multi-item shorthands preserve first-match semantic order consistently with single-item values."""
+    # CSS Backgrounds 3 §3.10: first box is background-origin, second is background-clip.
+    assert canonicalize("background", "padding-box content-box") == "padding-box content-box"
+    assert (
+        canonicalize("background", "padding-box content-box, none, none")
+        == "padding-box content-box, none, none"
+    )
+    assert (
+        canonicalize("background", "border-box padding-box, content-box border-box, red")
+        == "border-box padding-box, content-box border-box, red"
+    )
+
+    # CSS Masking 1 §7.13: first geometry-box is mask-origin, second is mask-clip.
+    assert canonicalize("mask", "padding-box content-box") == "padding-box content-box"
+    assert (
+        canonicalize("mask", "padding-box content-box, none, none")
+        == "padding-box content-box, none, none"
+    )
+    assert canonicalize("mask", "fill-box stroke-box, none") == "fill-box stroke-box, none"
+
+    # CSS Anchor Positioning 1: ambiguous <position-area> pairs keep axis order on item 0.
+    assert (
+        canonicalize("position-try-fallbacks", "center span-all, top left")
+        == "center span-all, left top"
+    )
+    assert (
+        canonicalize("position-try-fallbacks", "span-all center, top left")
+        == "span-all center, left top"
+    )
+    assert (
+        canonicalize("position-try", "most-width center span-all, top left")
+        == "most-width center span-all, left top"
+    )
+
+    # CSS Animations 1/2: duration/delay/timeline keywords stay consistent between 1 and 2+ items.
+    assert canonicalize("animation", "auto none") == "auto none"
+    assert canonicalize("animation", "auto none, 1s foo") == "auto none, 1s foo"
+    assert canonicalize("animation", "1s auto none") == "1s none auto"
+    assert canonicalize("animation", "1s auto none, 1s foo") == "1s none auto, 1s foo"
+
+    # Length-or-number {1,4} multipliers serialize zero tokens consistently across all items.
+    assert canonicalize("border-image-width", "0 0") == "0px 0px"
+    assert canonicalize("border-image-outset", "0 0") == "0px 0px"
+    assert (
+        canonicalize("border-image", "url(a.png) 10 / 0 0 / 0 0")
+        == 'url("a.png") 10 / 0px 0px / 0px 0px'
+    )
+    assert canonicalize("mask-border-width", "0 0") == "0px 0px"
+    assert canonicalize("mask-border-outset", "0 0") == "0px 0px"
