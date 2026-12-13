@@ -125,3 +125,22 @@ def test_cli_check_preserves_custom_property_function_casing(
     captured = capsys.readouterr()
     assert rc_subst == EXIT_OK
     assert captured.out.strip() == "s\u212aew(var(--angle))"
+
+
+def test_cli_check_preserves_selector_whitespace(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Issue #153: CLI check omits forbidden spaces in selectors while keeping descendant combinators."""
+    for target, raw, expected in (
+        ("<pseudo-class-selector>", ":hover", ":hover"),
+        ("<pseudo-class-selector>", ":is(.a)", ":is(.a)"),
+        ("<pseudo-element-selector>", "::before", "::before"),
+        ("<class-selector>", ".a", ".a"),
+        ("<selector-list>", "a:hover", "a:hover"),
+        ("<selector-list>", ".a.b", ".a.b"),
+        ("<selector-list>", ".a .b", ".a .b"),
+    ):
+        rc = cli_main(["check", target, raw])
+        captured = capsys.readouterr()
+        assert rc == EXIT_OK
+        assert captured.out.strip() == expected

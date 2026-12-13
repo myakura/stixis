@@ -560,3 +560,113 @@ def test_wildcard_function_token_preserves_casing_while_named_functions_canonica
     assert canonicalize("<url()>", 'url("a.png" --MyMod(AbC))') == 'url("a.png" --MyMod(AbC))'
     assert canonicalize("<general-enclosed>", "--MyFunc(AbC)") == "--MyFunc(AbC)"
     assert canonicalize("<color>", "OKLAB(0.5 0.1 0.1)") == "oklab(0.5 0.1 0.1)"
+
+
+def test_selector_targets_preserve_meaningful_whitespace_without_forbidden_spaces() -> None:
+    """Issue #153: selector targets omit forbidden spaces while preserving descendant combinators and token boundaries."""
+    # Five reported reproductions from issue #153.
+    for target, value in (
+        ("<pseudo-class-selector>", ":hover"),
+        ("<pseudo-class-selector>", ":is(.a)"),
+        ("<pseudo-element-selector>", "::before"),
+        ("<class-selector>", ".a"),
+        ("<selector-list>", "a:hover"),
+    ):
+        assert canonicalize(target, value) == value
+
+    # Compound selectors vs descendant combinators across selector productions.
+    for target, raw, expected in (
+        ("<selector-list>", ".a.b", ".a.b"),
+        ("<selector-list>", ".a .b", ".a .b"),
+        ("<selector-list>", "a.b", "a.b"),
+        ("<selector-list>", "a .b", "a .b"),
+        ("<selector-list>", "a .card", "a .card"),
+        ("<selector-list>", "a  .card", "a .card"),
+        ("<selector-list>", "a :hover", "a :hover"),
+        ("<selector-list>", "a::before", "a::before"),
+        ("<selector-list>", "a ::before", "a ::before"),
+        ("<selector-list>", "a::before:hover:focus", "a::before:hover:focus"),
+        ("<selector-list>", "div.a.b:hover::after", "div.a.b:hover::after"),
+        ("<selector-list>", "a[href]", "a[href]"),
+        ("<selector-list>", "a [href]", "a [href]"),
+        ("<selector-list>", "[a][b]", "[a][b]"),
+        ("<selector-list>", "[a] [b]", "[a] [b]"),
+        ("<selector-list>", ":is(.a).b", ":is(.a).b"),
+        ("<selector-list>", ":is(.a) .b", ":is(.a) .b"),
+        ("<selector-list>", "a > b", "a > b"),
+        ("<selector-list>", "a>b", "a>b"),
+        ("<selector-list>", "a + b", "a + b"),
+        ("<selector-list>", "a ~ b", "a ~ b"),
+        ("<selector-list>", "a || b", "a || b"),
+        ("<selector-list>", '[href^="https" i]', '[href^="https" i]'),
+        ("<selector-list>", "[ href = 'https' i ]", '[href = "https" i]'),
+        ("<selector-list>", "svg|a", "svg|a"),
+        ("<selector-list>", "*|*", "*|*"),
+        ("<selector-list>", "|a", "|a"),
+        ("<selector-list>", "a,b", "a, b"),
+        ("<selector-list>", "a/**/.b", "a.b"),
+        ("<selector-list>", "a /* */.b", "a .b"),
+        ("<selector-list>", "a/**/b", "a/**/b"),
+        ("<selector-list>", ":is(.a/**/div, .ok)", ":is(.a/**/div, .ok)"),
+        ("<compound-selector>", ".a.b", ".a.b"),
+        ("<compound-selector>", "a.b:hover", "a.b:hover"),
+        ("<compound-selector-list>", ".a.b, .c.d", ".a.b, .c.d"),
+        ("<pseudo-compound-selector>", "::before:hover", "::before:hover"),
+        ("<complex-real-selector>", ".a.b .c.d", ".a.b .c.d"),
+        ("<relative-selector>", "> .a.b", "> .a.b"),
+        ("<relative-selector>", "> .a .b", "> .a .b"),
+        ("<attribute-selector>", '[data-x*="foo" i]', '[data-x*="foo" i]'),
+        ("<legacy-pseudo-element-selector>", ":before", ":before"),
+        ("<legacy-pseudo-element-selector>", ":BEFORE", ":before"),
+        ("<pseudo-class-selector>", ":is(.a.b)", ":is(.a.b)"),
+        ("<pseudo-class-selector>", ":is(.a .b)", ":is(.a .b)"),
+        ("<pseudo-class-selector>", ":is(a:hover, .b > .c)", ":is(a:hover, .b > .c)"),
+        ("<pseudo-class-selector>", ":is(a :hover)", ":is(a :hover)"),
+        ("<pseudo-class-selector>", ":is( .a , .b )", ":is(.a, .b)"),
+        ("<pseudo-class-selector>", ":is(.a,.b)", ":is(.a, .b)"),
+        ("<pseudo-class-selector>", ":is(#id.a)", ":is(#id.a)"),
+        ("<pseudo-class-selector>", ":is(#id .a)", ":is(#id .a)"),
+        ("<pseudo-class-selector>", ":not(:first-child)", ":not(:first-child)"),
+        ("<pseudo-class-selector>", ":has(> .card + .item)", ":has(> .card + .item)"),
+        ("<pseudo-class-selector>", ":nth-child(2n+1)", ":nth-child(2n+1)"),
+        ("<pseudo-class-selector>", ":nth-child(2n -0)", ":nth-child(2n -0)"),
+        ("<pseudo-class-selector>", ":nth-child(2n-1)", ":nth-child(2n-1)"),
+        ("<pseudo-class-selector>", ":nth-child(-n+3)", ":nth-child(-n+3)"),
+        ("<pseudo-class-selector>", ":is(:nth-child(2.0n+1), .ok)", ":is(:nth-child(2.0n+1), .ok)"),
+        ("<pseudo-class-selector>", ":is(:nth-child(n+1.0), .ok)", ":is(:nth-child(n+1.0), .ok)"),
+        ("<pseudo-class-selector>", ":nth-child(2n + 1 of .a.b)", ":nth-child(2n + 1 of .a.b)"),
+        ("<pseudo-class-selector>", ":nth-child(2n + 1 of .a .b)", ":nth-child(2n + 1 of .a .b)"),
+        ("<pseudo-class-selector>", ":IS(.a.b)", ":IS(.a.b)"),
+        ("<pseudo-class-selector>", ":is(--MyFunc(AbC))", ":is(--MyFunc(AbC))"),
+        ("<pseudo-class-selector>", ":is(a/**/b)", ":is(a/**/b)"),
+        ("<pseudo-class-selector>", ":is(.a/**/div, .ok)", ":is(.a/**/div, .ok)"),
+        ("<pseudo-class-selector>", ":is(-/**/var(--x))", ":is(-/**/var(--x))"),
+        ("<pseudo-element-selector>", "::part(foo bar)", "::part(foo bar)"),
+        ("<pseudo-element-selector>", "::slotted(.a.b)", "::slotted(.a.b)"),
+        ("<pseudo-element-selector>", "::slotted(.a .b)", "::slotted(.a .b)"),
+        ("<supports-selector-fn>", "selector(a:hover)", "selector(a:hover)"),
+        ("<supports-selector-fn>", "selector(.a.b)", "selector(.a.b)"),
+        ("<supports-selector-fn>", "selector(.a .b)", "selector(.a .b)"),
+        (
+            "<supports-condition>",
+            "selector(.a.b) or selector(.a .b)",
+            "selector(.a.b) or selector(.a .b)",
+        ),
+        ("<page-selector>", "named:first", "named:first"),
+        ("<page-selector-list>", "named:first, :left", "named:first, :left"),
+        ("<pseudo-page>", ":first", ":first"),
+        ("<pt-class-selector>", ".a.b", ".a.b"),
+        ("<pt-name-and-class-selector>", "hero.a.b", "hero.a.b"),
+    ):
+        assert canonicalize(target, raw) == expected
+
+    # #149 ASCII keyword enforcement still applies to keyword-based selector productions.
+    with pytest.raises(StixisValidationError):
+        canonicalize("<legacy-pseudo-element-selector>", ":before\u212a")
+    with pytest.raises(StixisValidationError):
+        canonicalize("<pseudo-page>", ":blan\u212a")
+
+    # Non-selector spacing rules remain unaffected.
+    assert canonicalize("<mf-plain>", "min-width:48rem") == "min-width: 48rem"
+    assert canonicalize("--x", r"#1\;color:red") == r"#1\;color: red"
+    assert canonicalize("width", "calc(1px - var(--x))") == "calc(1px - var(--x))"
