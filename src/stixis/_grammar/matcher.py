@@ -304,7 +304,11 @@ class _TokenMatcher:
         if grouped is None:
             return []
         inner_tokens, next_pos = grouped
-        fn_name = serialize_ident(ascii_lower(tok.value))
+        fn_name = (
+            serialize_ident(tok.value)
+            if node.name == "<function-token>"
+            else serialize_ident(ascii_lower(tok.value))
+        )
 
         if node.arg is None:
             if not inner_tokens:

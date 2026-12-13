@@ -590,3 +590,45 @@ def test_ascii_case_insensitive_value_wrappers_and_serialize_value() -> None:
 
     assert serialize_value("animation", "bac\u212awards") == "bac\u212awards"
     assert serialize_value("animation", Keyword("bac\u212awards")) == "bac\u212awards"
+
+
+def test_custom_property_and_substitution_preserve_function_casing() -> None:
+    """Issue #150: custom property values and substitution-containing declarations preserve function casing."""
+    assert canonicalize("--size", "--MyFunc(AbC)") == "--MyFunc(AbC)"
+    assert serialize_value("--size", "--MyFunc(AbC)") == "--MyFunc(AbC)"
+    assert (
+        canonicalize("--size", "--Outer(--Inner(AbC), MyHelper(1px))")
+        == "--Outer(--Inner(AbC), MyHelper(1px))"
+    )
+    assert (
+        canonicalize("--size", "var(--Base, --MyFunc(--Inner(1px)))")
+        == "var(--Base, --MyFunc(--Inner(1px)))"
+    )
+    assert canonicalize("--size", "RGB(1, 2, 3)") == "RGB(1, 2, 3)"
+    assert canonicalize("--size", r"\2d\2d MyFunc(AbC)") == "--MyFunc(AbC)"
+
+    assert canonicalize("transform", "s\u212aew(var(--angle))") == "s\u212aew(var(--angle))"
+    assert serialize_value("transform", "s\u212aew(var(--angle))") == "s\u212aew(var(--angle))"
+    assert canonicalize("width", "var(--x, --MyFunc(1px))") == "var(--x, --MyFunc(1px))"
+    assert serialize_value("width", "var(--x, --MyFunc(1px))") == "var(--x, --MyFunc(1px))"
+    assert (
+        canonicalize("width", "calc(10px + var(--x, --MyFunc(2px)))")
+        == "calc(10px + var(--x, --MyFunc(2px)))"
+    )
+    assert canonicalize("font-style", "--MyFunc(var(--s))") == "--MyFunc(var(--s))"
+    assert serialize_value("font-style", "--MyFunc(var(--s))") == "--MyFunc(var(--s))"
+    assert (
+        canonicalize("color", "LCH(from var(--accent) l c calc(h + 180))")
+        == "LCH(from var(--accent) l c calc(h + 180))"
+    )
+
+    assert canonicalize("@function/result", "--MyFunc(AbC)") == "--MyFunc(AbC)"
+    assert canonicalize("@property/initial-value", "--MyFunc(AbC)") == "--MyFunc(AbC)"
+
+    # Grammar-defined CSS functions without substitution still canonicalize to lowercase.
+    assert canonicalize("color", "RGB(1, 2, 3)") == "rgb(1, 2, 3)"
+    assert canonicalize("width", "CALC(10PX + 20PX)") == "calc(30px)"
+    assert canonicalize("transform", "translateX(10px)") == "translatex(10px)"
+    assert canonicalize("background-image", "LINEAR-GRADIENT(red, blue)") == (
+        "linear-gradient(red, blue)"
+    )

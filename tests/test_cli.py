@@ -110,3 +110,18 @@ def test_cli_ascii_case_insensitive_check_and_inspect(
     captured = capsys.readouterr()
     assert rc_bad_at == EXIT_NOT_FOUND
     assert "unknown CSS target" in captured.err
+
+
+def test_cli_check_preserves_custom_property_function_casing(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Issue #150: CLI check preserves function casing in custom properties and substitution values."""
+    rc_custom = cli_main(["check", "--", "--size", "--MyFunc(AbC)"])
+    captured = capsys.readouterr()
+    assert rc_custom == EXIT_OK
+    assert captured.out.strip() == "--MyFunc(AbC)"
+
+    rc_subst = cli_main(["check", "transform", "s\u212aew(var(--angle))"])
+    captured = capsys.readouterr()
+    assert rc_subst == EXIT_OK
+    assert captured.out.strip() == "s\u212aew(var(--angle))"

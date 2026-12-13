@@ -448,3 +448,33 @@ def test_ascii_case_insensitive_rule_and_at_rule_matching() -> None:
 
     assert str(AtRule("@\u212aeyframes", "fade")) == "@\u212aeyframes fade {}"
     assert 'font-family: "bloc\u212a";' in str(StyleRule("body", {"font_family": "bloc\u212a"}))
+
+
+def test_stylesheet_preserves_function_casing_in_custom_and_substitution_declarations() -> None:
+    """Issue #150: StyleRule, RawDeclaration, and AtRule preserve function casing in custom/substitution values."""
+    from stixis import RawDeclaration
+
+    assert (
+        str(StyleRule(":root", {"--size": "--MyFunc(AbC)"}))
+        == ":root {\n  --size: --MyFunc(AbC);\n}"
+    )
+    assert (
+        str(StyleRule(":root", [RawDeclaration("--size", "--MyFunc(AbC)")]))
+        == ":root {\n  --size: --MyFunc(AbC);\n}"
+    )
+    assert (
+        str(
+            StyleRule(
+                "a",
+                {
+                    "width": "var(--x, --MyFunc(1px))",
+                    "transform": "s\u212aew(var(--angle))",
+                },
+            )
+        )
+        == "a {\n  width: var(--x, --MyFunc(1px));\n  transform: s\u212aew(var(--angle));\n}"
+    )
+    assert (
+        str(AtRule("function", "--MyFunc(--a)", descriptors={"result": "--Inner(var(--a))"}))
+        == "@function --MyFunc(--a) {\n  result: --Inner(var(--a));\n}"
+    )

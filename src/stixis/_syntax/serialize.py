@@ -466,8 +466,7 @@ def format_token_sequence(
         if tok.kind == "ident":
             out.append(serialize_ident(tok.value))
         elif tok.kind == "function":
-            fn_lower = tok.value.lower()
-            out.append(f"{serialize_ident(fn_lower)}(")
+            out.append(f"{serialize_ident(tok.value)}(")
         elif tok.kind == "(":
             out.append("(")
         elif tok.kind == ")":
