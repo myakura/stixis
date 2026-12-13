@@ -172,6 +172,9 @@ class _TokenMatcher:
         self.calc_context_functions = calc_context_functions
         self.preserve_selector_whitespace = preserve_selector_whitespace
         self._active_refs: set[tuple[str, bool, int]] = set()
+        self._ref_memo: dict[
+            tuple[str, bool, int, float | None, float | None, bool], list[tuple[int, str]]
+        ] = {}
 
     def match_root(self, node: ValueNode, *, allow_css_wide: bool = True) -> str | None:
         if allow_css_wide and len(self.tokens) == 1 and self.tokens[0].kind == "ident":
@@ -316,11 +319,26 @@ class _TokenMatcher:
         target_node = lookup_value_node(node.name, node.is_property)
         if target_node is None:
             return []
-        self._active_refs.add(guard_key)
         saved_calc_keywords = self.calc_context_keywords
         saved_selector_ws = self.preserve_selector_whitespace
-        if not node.is_property and ascii_lower(node.name) in _SELECTOR_SYNTAX_TARGETS:
-            self.preserve_selector_whitespace = True
+        effective_selector_ws = saved_selector_ws or (
+            not node.is_property and ascii_lower(node.name) in _SELECTOR_SYNTAX_TARGETS
+        )
+        memo_key: tuple[str, bool, int, float | None, float | None, bool] | None = None
+        if not saved_calc_keywords and all(r != pos for _, _, r in self._active_refs):
+            memo_key = (
+                node.name,
+                node.is_property,
+                pos,
+                eff_min,
+                eff_max,
+                effective_selector_ws,
+            )
+            cached = self._ref_memo.get(memo_key)
+            if cached is not None:
+                return cached
+        self._active_refs.add(guard_key)
+        self.preserve_selector_whitespace = effective_selector_ws
         narrowed_channels = (
             narrow_predefined_color_param_channels(node.name, saved_calc_keywords)
             if not node.is_property
@@ -340,10 +358,13 @@ class _TokenMatcher:
                 self.preserve_selector_whitespace = saved_selector_ws
                 self._active_refs.discard(guard_key)
         try:
-            return self.match_node(target_node, pos, eff_min, eff_max)
+            matched = self.match_node(target_node, pos, eff_min, eff_max)
         finally:
             self.preserve_selector_whitespace = saved_selector_ws
             self._active_refs.discard(guard_key)
+        if memo_key is not None:
+            self._ref_memo[memo_key] = matched
+        return matched
 
     def _match_function(self, node: FunctionNode, pos: int) -> list[tuple[int, str]]:
         if pos >= len(self.tokens) or self.tokens[pos].kind != "function":
@@ -451,7 +472,7 @@ class _TokenMatcher:
             c_states: list[tuple[int, list[str]]] = [(pos, [])]
             for clause in clauses:
                 c_next: list[tuple[int, list[str]]] = []
-                c_seen: set[tuple[int, tuple[str, ...]]] = set()
+                c_seen: set[tuple[int, bool]] = set()
                 clause_nullable = _is_node_nullable(clause, lookup_value_node)
                 for cur_pos, rendered_clauses in c_states:
                     if not rendered_clauses:
@@ -459,18 +480,18 @@ class _TokenMatcher:
                             clause, cur_pos, min_override, max_override
                         ):
                             if rendered == "" and nxt_pos == cur_pos:
-                                key = (cur_pos, ())
+                                key = (cur_pos, False)
                                 if key not in c_seen:
                                     c_seen.add(key)
                                     c_next.append((cur_pos, []))
                             elif nxt_pos > cur_pos and rendered != "":
-                                key = (nxt_pos, (rendered,))
+                                key = (nxt_pos, True)
                                 if key not in c_seen:
                                     c_seen.add(key)
                                     c_next.append((nxt_pos, [rendered]))
                     else:
                         if clause_nullable:
-                            key = (cur_pos, tuple(rendered_clauses))
+                            key = (cur_pos, True)
                             if key not in c_seen:
                                 c_seen.add(key)
                                 c_next.append((cur_pos, rendered_clauses))
@@ -479,11 +500,10 @@ class _TokenMatcher:
                                 clause, cur_pos + 1, min_override, max_override
                             ):
                                 if nxt_pos > cur_pos + 1 and rendered != "":
-                                    new_clauses = [*rendered_clauses, rendered]
-                                    key = (nxt_pos, tuple(new_clauses))
+                                    key = (nxt_pos, True)
                                     if key not in c_seen:
                                         c_seen.add(key)
-                                        c_next.append((nxt_pos, new_clauses))
+                                        c_next.append((nxt_pos, [*rendered_clauses, rendered]))
                 c_states = c_next
                 if not c_states:
                     return []
@@ -493,18 +513,14 @@ class _TokenMatcher:
         states: list[tuple[int, list[tuple[int, int, str]]]] = [(pos, [])]
         for child in items:
             next_states: list[tuple[int, list[tuple[int, int, str]]]] = []
-            seen: set[tuple[int, tuple[tuple[int, int, str], ...] | tuple[str, ...]]] = set()
+            seen: set[tuple[int, bool]] = set()
             for cur_pos, parts in states:
                 for nxt_pos, rendered in self.match_node(
                     child, cur_pos, min_override, max_override
                 ):
                     include_part = rendered != "" and (not use_spans or nxt_pos > cur_pos)
                     new_parts = [*parts, (cur_pos, nxt_pos, rendered)] if include_part else parts
-                    key: tuple[int, tuple[tuple[int, int, str], ...] | tuple[str, ...]] = (
-                        (nxt_pos, tuple(new_parts))
-                        if use_spans
-                        else (nxt_pos, tuple(text for _, _, text in new_parts))
-                    )
+                    key = (nxt_pos, bool(new_parts))
                     if key not in seen:
                         seen.add(key)
                         next_states.append((nxt_pos, new_parts))
@@ -521,11 +537,8 @@ class _TokenMatcher:
                 else _join_serialized_parts([text for _, _, text in parts])
             )
             pair = (end_pos, joined)
-            if use_spans:
-                if pair not in seen_out:
-                    seen_out.add(pair)
-                    out.append(pair)
-            else:
+            if pair not in seen_out:
+                seen_out.add(pair)
                 out.append(pair)
         return out
 
@@ -602,12 +615,11 @@ class _TokenMatcher:
         if node.min_count == 0:
             results.append((pos, []))
 
-        queue: list[tuple[int, list[tuple[int, int, str]]]] = [(pos, [])]
-        seen: set[tuple[int, tuple[tuple[int, int, str], ...] | tuple[str, ...]]] = set()
-        seen_comma: set[tuple[int, int]] = set()
+        queue: list[tuple[int, list[tuple[int, int, str]], bool]] = [(pos, [], False)]
+        seen: set[tuple[int, int, bool]] = set()
 
         while queue:
-            cur_pos, acc = queue.pop()
+            cur_pos, acc, acc_has_text = queue.pop()
             count = len(acc)
             if node.max_count is not None and count >= node.max_count:
                 continue
@@ -619,31 +631,23 @@ class _TokenMatcher:
                 next_start += 1
 
             child_matches = self.match_node(node.child, next_start, min_override, max_override)
-            seen_nxt_pos: set[int] = set()
             for nxt_pos, rendered in child_matches:
                 if nxt_pos == next_start:
                     continue
+                new_count = count + 1
+                state_count = (
+                    new_count if node.max_count is not None else min(new_count, node.min_count)
+                )
+                has_text = acc_has_text or rendered != ""
+                key = (nxt_pos, state_count, has_text)
+                if key in seen:
+                    continue
+                seen.add(key)
                 new_acc = [*acc, (next_start, nxt_pos, rendered)]
-                if node.comma_separated and count > 0:
-                    if nxt_pos in seen_nxt_pos:
-                        continue
-                    seen_nxt_pos.add(nxt_pos)
-                    ckey = (nxt_pos, count + 1)
-                    if ckey in seen_comma:
-                        continue
-                    seen_comma.add(ckey)
-                else:
-                    key: tuple[int, tuple[tuple[int, int, str], ...] | tuple[str, ...]] = (
-                        (nxt_pos, tuple(new_acc))
-                        if use_spans
-                        else (nxt_pos, tuple(text for _, _, text in new_acc))
-                    )
-                    if key in seen:
-                        continue
-                    seen.add(key)
-                if len(new_acc) >= node.min_count:
+                if new_count >= node.min_count:
                     results.append((nxt_pos, new_acc))
-                queue.append((nxt_pos, new_acc))
+                if node.max_count is None or new_count < node.max_count:
+                    queue.append((nxt_pos, new_acc, has_text))
 
         sep = ", " if node.comma_separated else " "
         out_pairs: list[tuple[int, str]] = []

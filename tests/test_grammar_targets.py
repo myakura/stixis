@@ -2,6 +2,7 @@
 
 import json
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -670,3 +671,313 @@ def test_selector_targets_preserve_meaningful_whitespace_without_forbidden_space
     assert canonicalize("<mf-plain>", "min-width:48rem") == "min-width: 48rem"
     assert canonicalize("--x", r"#1\;color:red") == r"#1\;color: red"
     assert canonicalize("width", "calc(1px - var(--x))") == "calc(1px - var(--x))"
+
+
+def _count_match_node_calls[T](
+    monkeypatch: pytest.MonkeyPatch,
+    fn: Callable[[], T],
+) -> tuple[T, int]:
+    from stixis._grammar.matcher import _TokenMatcher
+    from stixis._grammar.vds import ValueNode
+
+    calls = 0
+    orig_match_node = _TokenMatcher.match_node
+
+    def _counting_match_node(
+        self: _TokenMatcher,
+        node: ValueNode,
+        pos: int,
+        min_override: float | None = None,
+        max_override: float | None = None,
+    ) -> list[tuple[int, str]]:
+        nonlocal calls
+        calls += 1
+        return orig_match_node(self, node, pos, min_override, max_override)
+
+    monkeypatch.setattr(_TokenMatcher, "match_node", _counting_match_node)
+    try:
+        return fn(), calls
+    finally:
+        monkeypatch.setattr(_TokenMatcher, "match_node", orig_match_node)
+
+
+def test_repeated_selector_units_avoid_exponential_backtracking(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Issue #156: repeated compound and descendant selectors scale polynomially without changing output."""
+    compound_calls: dict[int, int] = {}
+    for n in (10, 20, 30, 40):
+        sel = ".a" * n
+        out, calls = _count_match_node_calls(
+            monkeypatch, lambda s=sel: canonicalize("<selector-list>", s)
+        )
+        assert out == sel
+        compound_calls[n] = calls
+
+    assert compound_calls[40] < 25_000
+    assert compound_calls[40] / compound_calls[20] < 5.0
+
+    # Descendant selectors preserve spaces and scale identically.
+    descendant_40 = " ".join([".a"] * 40)
+    out_desc, calls_desc = _count_match_node_calls(
+        monkeypatch, lambda: canonicalize("<selector-list>", descendant_40)
+    )
+    assert out_desc == descendant_40
+    assert calls_desc < 25_000
+
+    # Mixed compound + descendant, comment-only boundaries, and repeated pseudo selectors.
+    mixed = " ".join([".a.b"] * 15)
+    assert canonicalize("<selector-list>", mixed) == mixed
+    comment_boundary = ".a" * 20 + "/**/div"
+    assert canonicalize("<selector-list>", comment_boundary) == comment_boundary
+    for repeated in (":hover" * 30, "::before" * 30, "::before" + ":hover" * 30):
+        out_rep, calls_rep = _count_match_node_calls(
+            monkeypatch, lambda s=repeated: canonicalize("<selector-list>", s)
+        )
+        assert out_rep == repeated
+        assert calls_rep < 25_000
+
+    # Invalid trailing tokens still reject within the same bounded call budget.
+    def _reject_invalid() -> None:
+        with pytest.raises(StixisValidationError):
+            canonicalize("<selector-list>", ".a" * 30 + " 123")
+
+    _, calls_invalid = _count_match_node_calls(monkeypatch, _reject_invalid)
+    assert calls_invalid < 25_000
+
+
+def test_bounded_multipliers_preserve_counts_and_avoid_exponential_partitions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Issue #156: bounded `{min,max}` and lower-bounded `{min,}` multipliers keep exact count semantics."""
+    from stixis._grammar.matcher import _TokenMatcher
+    from stixis._grammar.vds import KeywordNode, MultiplierNode, ValueNode
+    from stixis._syntax.tokenizer import tokenize_css
+    from stixis.options import DEFAULT_OPTIONS
+
+    def _match(node: ValueNode, css: str) -> str | None:
+        matcher = _TokenMatcher(tokenize_css(css), DEFAULT_OPTIONS)
+        return matcher.match_root(node, allow_css_wide=False)
+
+    a_plus = MultiplierNode(KeywordNode("a"), 1, None)
+
+    # [ a+ ]{2,4}: lower bound 2 enforced, ambiguous partitions deduplicated.
+    m_2_4 = MultiplierNode(a_plus, 2, 4)
+    assert _match(m_2_4, "a") is None
+    assert _match(m_2_4, "a a") == "a a"
+    assert _match(m_2_4, "a a a") == "a a a"
+    thirty_a = " ".join(["a"] * 30)
+    out_2_4, calls_2_4 = _count_match_node_calls(monkeypatch, lambda: _match(m_2_4, thirty_a))
+    assert out_2_4 == thirty_a
+    assert calls_2_4 < 5_000
+
+    # [ a{1,2} ]{2,3}: accepts 2..6 tokens, rejects 1 and 7.
+    m_2_3 = MultiplierNode(MultiplierNode(KeywordNode("a"), 1, 2), 2, 3)
+    assert _match(m_2_3, "a") is None
+    for k in range(2, 7):
+        s = " ".join(["a"] * k)
+        assert _match(m_2_3, s) == s
+    assert _match(m_2_3, " ".join(["a"] * 7)) is None
+
+    # [ a ]{2,4}: exact upper and lower bounds.
+    m_exact = MultiplierNode(KeywordNode("a"), 2, 4)
+    assert _match(m_exact, "a") is None
+    assert _match(m_exact, "a a") == "a a"
+    assert _match(m_exact, "a a a a") == "a a a a"
+    assert _match(m_exact, "a a a a a") is None
+
+    # [ a+ ]{2,20} on 30 tokens has C(29, 19) partitions without deduplication.
+    m_2_20 = MultiplierNode(a_plus, 2, 20)
+    out_2_20, calls_2_20 = _count_match_node_calls(monkeypatch, lambda: _match(m_2_20, thirty_a))
+    assert out_2_20 == thirty_a
+    assert calls_2_20 < 15_000
+
+    # [ a+ ]{2,}: unbounded multiplier with min_count > 1.
+    m_2_inf = MultiplierNode(a_plus, 2, None)
+    assert _match(m_2_inf, "a") is None
+    assert _match(m_2_inf, "a a") == "a a"
+    out_2_inf, calls_2_inf = _count_match_node_calls(monkeypatch, lambda: _match(m_2_inf, thirty_a))
+    assert out_2_inf == thirty_a
+    assert calls_2_inf < 5_000
+
+    # [ a+ ]#{2,3}: bounded comma-separated multiplier.
+    m_comma = MultiplierNode(a_plus, 2, 3, comma_separated=True)
+    assert _match(m_comma, "a a") is None
+    assert _match(m_comma, "a a, a") == "a a, a"
+    assert _match(m_comma, "a, a a, a") == "a, a a, a"
+    assert _match(m_comma, "a, a, a, a") is None
+
+
+def test_nullable_branches_and_non_selector_grammars_avoid_exponential_backtracking(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Issue #156: nullable juxtapositions and non-selector CSS grammars avoid exponential state growth."""
+    from stixis._grammar.matcher import _TokenMatcher
+    from stixis._grammar.vds import (
+        DelimNode,
+        ExclusiveOrNode,
+        JuxtaposeNode,
+        KeywordNode,
+        MultiplierNode,
+        PrimitiveNode,
+        ValueNode,
+    )
+    from stixis._syntax.tokenizer import tokenize_css
+    from stixis.options import DEFAULT_OPTIONS
+
+    def _match(node: ValueNode, css: str) -> str | None:
+        matcher = _TokenMatcher(tokenize_css(css), DEFAULT_OPTIONS)
+        return matcher.match_root(node, allow_css_wide=False)
+
+    # Repeated optional nullable branches in JuxtaposeNode.
+    a_plus_opt = MultiplierNode(MultiplierNode(KeywordNode("a"), 1, None), 0, 1)
+    jux_nullable = JuxtaposeNode(tuple(a_plus_opt for _ in range(16)))
+    twelve_a = " ".join(["a"] * 12)
+    out_jux, calls_jux = _count_match_node_calls(
+        monkeypatch, lambda: _match(jux_nullable, twelve_a)
+    )
+    assert out_jux == twelve_a
+    assert calls_jux < 5_000
+
+    # Multiplier over a nullable child skips zero-progress steps without looping.
+    nullable_mult = MultiplierNode(MultiplierNode(KeywordNode("a"), 0, 1), 0, None)
+    twenty_a = " ".join(["a"] * 20)
+    assert _match(nullable_mult, twenty_a) == twenty_a
+
+    # Omissible-comma JuxtaposeNode with ambiguous clauses preserves first-branch serialization.
+    len_or_num = MultiplierNode(
+        ExclusiveOrNode((PrimitiveNode("<length>"), PrimitiveNode("<number>"))), 0, 1
+    )
+    comma = DelimNode(",", omissible=True)
+    comma_jux = JuxtaposeNode((len_or_num, comma, len_or_num, comma, len_or_num))
+    assert _match(comma_jux, "0, 0, 0") == "0px, 0px, 0px"
+    assert _match(comma_jux, "0") == "0px"
+
+    # Non-selector CSS grammar: grid-template with ambiguous <line-names>? boundaries.
+    grid_calls: dict[int, int] = {}
+    for n in (10, 20, 40):
+        grid_val = " ".join(['"a" [x]'] * n)
+        out_grid, calls_grid = _count_match_node_calls(
+            monkeypatch, lambda v=grid_val: canonicalize("grid-template", v)
+        )
+        assert out_grid == grid_val
+        grid_calls[n] = calls_grid
+    assert grid_calls[40] < 10_000
+    assert grid_calls[40] / grid_calls[20] < 3.0
+
+    # Non-selector CSS grammar: <dasharray> with ambiguous <length-percentage> | <number> zeros.
+    dash_calls: dict[int, int] = {}
+    for n in (10, 20, 40):
+        dash_val = " ".join(["0"] * n)
+        out_dash, calls_dash = _count_match_node_calls(
+            monkeypatch, lambda v=dash_val: canonicalize("<dasharray>", v)
+        )
+        assert out_dash == " ".join(["0px"] * n)
+        dash_calls[n] = calls_dash
+    assert dash_calls[40] < 2_000
+    assert dash_calls[40] / dash_calls[20] < 3.0
+
+    # Comma-separated multi-item transition/animation keep first-match duration/delay order.
+    assert (
+        canonicalize("transition", "1s -3s, cubic-bezier(0, -2, 1, 3) top")
+        == "1s -3s, top cubic-bezier(0, -2, 1, 3)"
+    )
+    anim_item = "1s ease-in 2s infinite alternate both running foo"
+    anim_val = ", ".join([anim_item] * 20)
+    out_anim, calls_anim = _count_match_node_calls(
+        monkeypatch, lambda: canonicalize("animation", anim_val)
+    )
+    assert out_anim == anim_val
+    assert calls_anim < 20_000
+
+
+def test_ref_memoization_respects_context_bounds_and_recursion_guards(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Issue #156: `_match_ref` memoization preserves numeric bounds, selector mode, relative colors, and recursion guards."""
+    from stixis._grammar import matcher as matcher_mod
+    from stixis._grammar.matcher import _TokenMatcher
+    from stixis._grammar.vds import ExclusiveOrNode, JuxtaposeNode, KeywordNode, RefNode, ValueNode
+    from stixis._syntax.tokenizer import tokenize_css
+    from stixis.options import DEFAULT_OPTIONS
+
+    # Numeric bounds on the same RefNode at the same position are keyed separately.
+    bounded_xor = ExclusiveOrNode(
+        (
+            JuxtaposeNode(
+                (
+                    RefNode("<alpha-value>", is_property=False, min_val=0.0, max_val=1.0),
+                    KeywordNode("small"),
+                )
+            ),
+            JuxtaposeNode(
+                (
+                    RefNode("<alpha-value>", is_property=False, min_val=0.0, max_val=100.0),
+                    KeywordNode("big"),
+                )
+            ),
+        )
+    )
+    assert (
+        _TokenMatcher(tokenize_css("50 big"), DEFAULT_OPTIONS).match_root(
+            bounded_xor, allow_css_wide=False
+        )
+        == "50 big"
+    )
+    assert (
+        _TokenMatcher(tokenize_css("50 small"), DEFAULT_OPTIONS).match_root(
+            bounded_xor, allow_css_wide=False
+        )
+        is None
+    )
+    assert (
+        _TokenMatcher(tokenize_css("0.5 small"), DEFAULT_OPTIONS).match_root(
+            bounded_xor, allow_css_wide=False
+        )
+        == "0.5 small"
+    )
+
+    # Relative color channel-narrowing side effects remain intact.
+    assert canonicalize("color", "color(from red srgb r g b)") == "color(from red srgb r g b)"
+    assert canonicalize("color", "color(from red xyz-d65 x y z)") == "color(from red xyz-d65 x y z)"
+    with pytest.raises(StixisValidationError):
+        canonicalize("color", "color(from red srgb x y z)")
+
+    # Mixed non-selector and selector contexts in one expression.
+    assert (
+        canonicalize(
+            "<supports-condition>",
+            "font-format(woff2) and selector(.a.b) and selector(.a .b)",
+        )
+        == "font-format(woff2) and selector(.a.b) and selector(.a .b)"
+    )
+
+    # Mutually left-recursive refs at the same position must not poison `_ref_memo`.
+    synthetic_defs: dict[str, ValueNode] = {
+        "<rec-a>": ExclusiveOrNode((RefNode("<rec-b>"), KeywordNode("x"))),
+        "<rec-b>": ExclusiveOrNode(
+            (JuxtaposeNode((RefNode("<rec-a>"), KeywordNode("y"))), KeywordNode("z"))
+        ),
+    }
+    orig_lookup = matcher_mod.lookup_value_node
+
+    def _patched_lookup(name: str, is_property: bool) -> ValueNode | None:
+        if not is_property and name in synthetic_defs:
+            return synthetic_defs[name]
+        return orig_lookup(name, is_property)
+
+    monkeypatch.setattr(matcher_mod, "lookup_value_node", _patched_lookup)
+    # Branch 1 enters <rec-a> -> <rec-b> (where <rec-a> is guarded at pos 0) and fails to match "x y";
+    # Branch 2 enters <rec-b> directly at pos 0 (without <rec-a> active) and must match "x y".
+    combined = ExclusiveOrNode(
+        (
+            JuxtaposeNode((RefNode("<rec-a>"), KeywordNode("nope"))),
+            RefNode("<rec-b>"),
+        )
+    )
+    assert (
+        _TokenMatcher(tokenize_css("x y"), DEFAULT_OPTIONS).match_root(
+            combined, allow_css_wide=False
+        )
+        == "x y"
+    )
