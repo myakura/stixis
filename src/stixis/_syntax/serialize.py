@@ -534,22 +534,28 @@ def format_token_sequence(
             tok_text = serialize_url(tok.value, options=options)
         elif tok.kind == "number":
             assert tok.num is not None
-            val = int(tok.num) if tok.is_integer and math.isfinite(tok.num) else tok.num
-            sign = "+" if preserve_whitespace and tok.value.startswith("+") else ""
-            tok_text = f"{sign}{serialize_number(val)}"
+            if preserve_whitespace and tok.value:
+                tok_text = tok.value
+            else:
+                val = int(tok.num) if tok.is_integer and math.isfinite(tok.num) else tok.num
+                tok_text = serialize_number(val)
         elif tok.kind == "percentage":
             assert tok.num is not None
-            val = int(tok.num) if tok.is_integer and math.isfinite(tok.num) else tok.num
-            sign = "+" if preserve_whitespace and tok.value.startswith("+") else ""
-            num_s = serialize_number(val)
-            tok_text = f"{sign}{num_s}%"
+            if preserve_whitespace and tok.value:
+                tok_text = f"{tok.value}%"
+            else:
+                val = int(tok.num) if tok.is_integer and math.isfinite(tok.num) else tok.num
+                num_s = serialize_number(val)
+                tok_text = f"{num_s}%"
         elif tok.kind == "dimension":
             assert tok.num is not None
             assert tok.unit is not None
-            val = int(tok.num) if tok.is_integer and math.isfinite(tok.num) else tok.num
-            sign = "+" if preserve_whitespace and tok.value.startswith("+") else ""
-            num_s = serialize_number(val)
-            tok_text = f"{sign}{num_s}{_serialize_dimension_unit(tok.unit)}"
+            if preserve_whitespace and tok.value:
+                num_s = tok.value
+            else:
+                val = int(tok.num) if tok.is_integer and math.isfinite(tok.num) else tok.num
+                num_s = serialize_number(val)
+            tok_text = f"{num_s}{_serialize_dimension_unit(tok.unit)}"
         else:
             tok_text = tok.value
 
