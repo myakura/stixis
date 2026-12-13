@@ -162,6 +162,63 @@ def _allowed_pending_substitutions(target: str, at_rule: str | None) -> frozense
     return frozenset()
 
 
+def _has_disallowed_declaration_value_tokens(tokens: Sequence[CssToken]) -> bool:
+    """Return True if `tokens` violates `<declaration-value>` balance or top-level `;`/`!` rules (`css-syntax-3` §8.1)."""
+    stack: list[str] = []
+    matching = {"(": ")", "[": "]", "{": "}"}
+    closing = {")", "]", "}"}
+    for tok in tokens:
+        if tok.kind in ("bad-string", "bad-url"):
+            return True
+        if tok.kind == "function":
+            stack.append(")")
+        elif tok.kind in matching:
+            stack.append(matching[tok.kind])
+        elif tok.kind in closing:
+            if not stack or stack[-1] != tok.kind:
+                return True
+            stack.pop()
+        elif not stack and (tok.kind == "semicolon" or (tok.kind == "delim" and tok.value == "!")):
+            return True
+    return bool(stack)
+
+
+def _format_urange_token_sequence(
+    tokens: Sequence[CssToken],
+    *,
+    options: SerializationOptions = DEFAULT_OPTIONS,
+) -> str:
+    """Serialize a `unicode-range` pending-substitution token stream while preserving `<urange>` items."""
+    out: list[str] = []
+    prev_tok: CssToken | None = None
+    pos = 0
+    n = len(tokens)
+    while pos < n:
+        consumed = consume_urange_tokens(tokens, pos)
+        if consumed is not None:
+            (start, end), next_pos = consumed
+            tok = tokens[pos]
+            if prev_tok is not None and not (
+                prev_tok.kind in ("function", "(", "[")
+                or tok.kind in (")", "]", "comma", "semicolon", "colon")
+            ):
+                out.append(" ")
+            out.append(format_single_urange(start, end))
+            prev_tok = tokens[next_pos - 1]
+            pos = next_pos
+            continue
+        tok = tokens[pos]
+        if prev_tok is not None and not (
+            prev_tok.kind in ("function", "(", "[")
+            or tok.kind in (")", "]", "comma", "semicolon", "colon")
+        ):
+            out.append(" ")
+        out.append(format_token_sequence((tok,), options=options))
+        prev_tok = tok
+        pos += 1
+    return "".join(out)
+
+
 class _TokenMatcher:
     """Backtracking matcher and CSSOM canonicalizer for `CssToken` streams against `ValueNode`."""
 
@@ -187,6 +244,10 @@ class _TokenMatcher:
         self._active_refs: set[tuple[str, bool, int]] = set()
         self._ref_memo: dict[
             tuple[str, bool, int, float | None, float | None, bool], list[tuple[int, str]]
+        ] = {}
+        self._paren_memo: dict[
+            tuple[ValueNode | None, int, float | None, float | None, bool, frozenset[str]],
+            list[tuple[int, str]],
         ] = {}
 
     def match_root(
@@ -488,14 +549,26 @@ class _TokenMatcher:
     ) -> list[tuple[int, str]]:
         if pos >= len(self.tokens) or self.tokens[pos].kind != "(":
             return []
+        memo_key = (
+            inner,
+            pos,
+            min_override,
+            max_override,
+            self.preserve_selector_whitespace,
+            self.calc_context_keywords,
+        )
+        cached = self._paren_memo.get(memo_key)
+        if cached is not None:
+            return cached
         grouped = _consume_balanced_group(self.tokens, pos + 1, ")")
         if grouped is None:
+            self._paren_memo[memo_key] = []
             return []
         inner_tokens, next_pos = grouped
         if inner is None:
-            if not inner_tokens:
-                return [(next_pos, "()")]
-            return []
+            res = [(next_pos, "()")] if not inner_tokens else []
+            self._paren_memo[memo_key] = res
+            return res
         sub_matcher = _TokenMatcher(
             inner_tokens,
             self.options,
@@ -513,6 +586,7 @@ class _TokenMatcher:
                 if pair not in seen:
                     seen.add(pair)
                     results.append(pair)
+        self._paren_memo[memo_key] = results
         return results
 
     def _match_juxtapose(
@@ -772,6 +846,8 @@ class _TokenMatcher:
             if pos >= len(self.tokens):
                 return []
             rest = self.tokens[pos:]
+            if kind == "<declaration-value>" and _has_disallowed_declaration_value_tokens(rest):
+                return []
             return [
                 (
                     len(self.tokens),
@@ -1900,7 +1976,7 @@ def evaluate_canonicalize(
                 )
                 urange_non_ws = [t for t in urange_tokens if t.kind != "whitespace"]
                 if _contains_substitution(urange_non_ws, allowed_substitutions):
-                    return format_token_sequence(urange_non_ws, options=options)
+                    return _format_urange_token_sequence(urange_non_ws, options=options)
             raise
     if target in ("<urange>", "<unicode-range-token>"):
         return serialize_single_urange(css_text, target=target)

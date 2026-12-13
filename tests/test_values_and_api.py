@@ -669,6 +669,13 @@ def test_substitution_contexts_across_properties_and_descriptors() -> None:
         ("@font-face/font-language-override", "env(foo)", "env(foo)"),
         ("@font-face/unicode-range", "env(foo)", "env(foo)"),
         ("@font-face/unicode-range", r"e\6ev(foo)", "env(foo)"),
+        ("@font-face/unicode-range", "env(foo, U+0041-005A)", "env(foo, U+41-5A)"),
+        ("@font-face/unicode-range", "U+00FF, env(foo)", "U+FF, env(foo)"),
+        (
+            "@font-face/unicode-range",
+            "U+3040-309F, env(extra, U+4??)",
+            "U+3040-309F, env(extra, U+400-4FF)",
+        ),
         ("@font-face/src", "env(foo)", "env(foo)"),
         ("@counter-style/system", "env(foo)", "env(foo)"),
     ):

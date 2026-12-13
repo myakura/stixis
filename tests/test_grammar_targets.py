@@ -1138,11 +1138,28 @@ def test_mixed_supports_conditions_and_balanced_paren_groups() -> None:
     )
     assert canonicalize("<scope-boundaries>", "(.card) to (.content)") == "(.card) to (.content)"
 
-    # Performance regression guard (#156) on mixed supports conditions with repeated selector units.
+    # Performance regression guard (#156) on mixed supports conditions with repeated selector units,
+    # and on deeply nested parenthesized conditions.
     sel30 = ".a" * 30
     assert (
         canonicalize("<supports-condition>", f"selector({sel30}) and (color: var(--x))")
         == f"selector({sel30}) and (color: var(--x))"
+    )
+    deep_supports = "(" * 25 + "color: var(--x)" + ")" * 25
+    assert canonicalize("<supports-condition>", deep_supports) == deep_supports
+    deep_media = "(" * 25 + "min-width: env(foo)" + ")" * 25
+    assert canonicalize("<media-condition>", deep_media) == deep_media
+
+    # <declaration-value> inside <supports-decl> allows nested ';' inside function arguments,
+    # while <supports-condition> accepts top-level ';'/'!' inside parens via <general-enclosed>.
+    assert canonicalize("<supports-decl>", "(color: var(--x, a; b))") == "(color: var(--x, a; b))"
+    assert (
+        canonicalize("<supports-condition>", "(color: red; display: block)")
+        == "(color: red; display: block)"
+    )
+    assert (
+        canonicalize("<supports-condition>", "(color: red !important)")
+        == "(color: red ! important)"
     )
 
 
@@ -1157,6 +1174,10 @@ def test_substitution_context_restrictions_on_non_property_targets() -> None:
         ("<supports-condition>", "selector(.a.b) and"),
         ("<supports-decl>", "()"),
         ("<supports-decl>", "(color: red) extra"),
+        ("<supports-decl>", "(color: red; display: block)"),
+        ("<supports-decl>", "(width: 1px;)"),
+        ("<supports-decl>", "(color: red ! bogus)"),
+        ("<supports-decl>", "(color: red !important)"),
         ("<supports-env-fn>", "env(123)"),
         ("<supports-selector-fn>", "selector(.a.b var(--x))"),
         ("<media-condition>", "not-a-media-condition env(foo)"),
