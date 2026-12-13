@@ -1113,33 +1113,45 @@ def test_mixed_supports_conditions_and_balanced_paren_groups() -> None:
     # <supports-decl> and other parenthesized conditional / generic productions.
     assert canonicalize("<supports-decl>", "(color: red)") == "(color: red)"
     assert canonicalize("<supports-decl>", "(color: var(--x))") == "(color: var(--x))"
-    assert canonicalize("<supports-decl>", "(color: red !important)") == "(color: red ! important)"
+    assert canonicalize("<supports-decl>", "(color: red !important)") == "(color: red !important)"
     assert (
         canonicalize("<supports-decl>", "(color: var(--x) !important)")
-        == "(color: var(--x) ! important)"
+        == "(color: var(--x) !important)"
     )
     assert canonicalize("<supports-decl>", "(color: red ! IMPORTANT)") == "(color: red ! IMPORTANT)"
-    assert canonicalize("<supports-decl>", "(color: !important)") == "(color: ! important)"
+    assert canonicalize("<supports-decl>", "(color: !important)") == "(color: !important)"
     assert canonicalize("<supports-decl>", "(color: )") == "(color:)"
     assert canonicalize("<supports-decl>", "(--foo: )") == "(--foo:)"
     assert canonicalize("<supports-decl>", "(color: rgb(1, 2, 3))") == "(color: rgb(1, 2, 3))"
     assert canonicalize("<supports-decl>", "(--my-cond)") == "(--my-cond)"
     assert canonicalize("<supports-decl>", "(--my-cond: 1)") == "(--my-cond: 1)"
+    assert canonicalize("<supports-decl>", "(color: {foo})") == "(color: {foo})"
+    assert (
+        canonicalize("<supports-decl>", "(color: {foo} !important)") == "(color: {foo} !important)"
+    )
+    assert canonicalize("<supports-decl>", "(--custom: red {foo})") == "(--custom: red {foo})"
+    assert canonicalize("<supports-decl>", "(color: var({--x}))") == "(color: var({--x}))"
+    assert canonicalize("<supports-decl>", "(width: calc(1px+ 2px))") == "(width: calc(1px+ 2px))"
+    assert canonicalize("<supports-decl>", "(z-index: 1.0)") == "(z-index: 1.0)"
+    assert (
+        canonicalize("<supports-condition>", "(width: calc(1px+ 2px))") == "(width: calc(1px+ 2px))"
+    )
     assert (
         canonicalize("<supports-condition>", "selector(.a.b) and (color: var(--x) !important)")
-        == "selector(.a.b) and (color: var(--x) ! important)"
+        == "selector(.a.b) and (color: var(--x) !important)"
     )
     assert (
         canonicalize("<supports-condition>", "selector(.a.b) and (color: red !important)")
-        == "selector(.a.b) and (color: red ! important)"
+        == "selector(.a.b) and (color: red !important)"
     )
     assert canonicalize("<supports-condition>", "(42)") == "(42)"
     assert canonicalize("<supports-condition>", "(garbage)") == "(garbage)"
+    assert canonicalize("<supports-condition>", "(color: red {foo})") == "(color: red { foo })"
     assert canonicalize("<supports()>", "supports(color: red !important)") == (
-        "supports(color: red ! important)"
+        "supports(color: red !important)"
     )
     assert canonicalize("<supports-import-condition>", "supports(color: var(--x) !important)") == (
-        "supports(color: var(--x) ! important)"
+        "supports(color: var(--x) !important)"
     )
     assert canonicalize("<supports-import-condition>", "supports((42))") == "supports((42))"
     assert canonicalize("<supports-env-fn>", "env(safe-area-inset-top)") == (
@@ -1209,6 +1221,9 @@ def test_substitution_context_restrictions_on_non_property_targets() -> None:
         ("<supports-decl>", "(color: red !important !important)"),
         ("<supports-decl>", "(color: red !importan\u212a)"),
         ("<supports-decl>", "(color: red !\u0130mportant)"),
+        ("<supports-decl>", "(color: red {foo})"),
+        ("<supports-decl>", "(color: {foo} red)"),
+        ("<supports-decl>", "(color: {a} {b})"),
         ("<supports()>", "supports(42)"),
         ("<supports-import-condition>", "supports(42)"),
         ("<supports-env-fn>", "env(123)"),

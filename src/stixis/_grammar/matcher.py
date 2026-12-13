@@ -183,6 +183,23 @@ def _has_disallowed_declaration_value_tokens(tokens: Sequence[CssToken]) -> bool
     return bool(stack)
 
 
+def _has_mixed_top_level_curly_block(tokens: Sequence[CssToken]) -> bool:
+    """Return True if `tokens` mixes a top-level `{ ... }` block with other tokens (`css-syntax-3` §5.4.6 step 8)."""
+    depth = 0
+    top_level_items = 0
+    has_top_level_curly = False
+    for tok in tokens:
+        if depth == 0:
+            top_level_items += 1
+            if tok.kind == "{":
+                has_top_level_curly = True
+        if tok.kind in ("function", "(", "[", "{"):
+            depth += 1
+        elif tok.kind in (")", "]", "}"):
+            depth -= 1
+    return has_top_level_curly and top_level_items > 1
+
+
 def _format_urange_token_sequence(
     tokens: Sequence[CssToken],
     *,
@@ -829,16 +846,18 @@ class _TokenMatcher:
             body_tokens = val_tokens[:-2]
         if _has_disallowed_declaration_value_tokens(body_tokens):
             return []
-        return [
-            (
-                n_toks,
-                format_token_sequence(
-                    self.tokens[pos:],
-                    options=self.options,
-                    preserve_whitespace=self.preserve_selector_whitespace,
-                ),
-            )
-        ]
+        prop_name = self.tokens[pos].value
+        if not prop_name.startswith("--") and _has_mixed_top_level_curly_block(body_tokens):
+            return []
+        name_s = serialize_ident(prop_name)
+        if not val_tokens:
+            return [(n_toks, f"{name_s}:")]
+        val_s = format_token_sequence(
+            val_tokens,
+            options=self.options,
+            preserve_whitespace=True,
+        )
+        return [(n_toks, f"{name_s}: {val_s}")]
 
     def _match_font_style_tokens(self, pos: int, *, is_descriptor: bool) -> list[tuple[int, str]]:
         if pos >= len(self.tokens) or self.tokens[pos].kind != "ident":
