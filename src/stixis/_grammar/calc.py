@@ -8,7 +8,6 @@ from stixis._generated.units import LOWER_TO_CANONICAL_UNIT
 from stixis._grammar.targets import lookup_value_node
 from stixis._syntax.serialize import (
     ascii_lower,
-    format_token_sequence,
     serialize_ident,
     serialize_number,
 )
@@ -19,6 +18,7 @@ from stixis.options import DEFAULT_OPTIONS, SerializationOptions
 GLOBAL_SUBSTITUTION_FUNCTIONS: frozenset[str] = frozenset(
     {"var", "env", "attr", "first-valid", "inherit"}
 )
+DESCRIPTOR_SUBSTITUTION_FUNCTIONS: frozenset[str] = frozenset({"env"})
 MATH_FUNCTIONS: frozenset[str] = frozenset(
     {
         "calc",
@@ -515,16 +515,6 @@ def _parse_calc_value_node(
                 if end_p == len(slice_toks):
                     return _CalcAtom(rendered), next_pos
             return None
-        if fn_low in GLOBAL_SUBSTITUTION_FUNCTIONS:
-            grouped = _consume_balanced_group(tokens, pos + 1, ")")
-            if grouped is None:
-                return None
-            inner_toks, next_pos = grouped
-            if not inner_toks or any(t.kind == "semicolon" for t in inner_toks):
-                return None
-            return _CalcAtom(
-                f"{fn_low}({format_token_sequence(inner_toks, options=options)})"
-            ), next_pos
     return None
 
 
@@ -849,9 +839,19 @@ def _is_math_function_token(
     return f"{fn_name}({', '.join(rendered_args)})", next_pos
 
 
-def _contains_global_substitution(tokens: Sequence[CssToken]) -> bool:
-    """Return True if `tokens` contains `var(...)`, `env(...)`, `attr(...)`, `first-valid(...)`, or `inherit(...)`."""
+def _contains_substitution(
+    tokens: Sequence[CssToken],
+    allowed_functions: frozenset[str],
+) -> bool:
+    """Return True if `tokens` contains any function token whose ASCII-lowercase name is in `allowed_functions`."""
+    if not allowed_functions:
+        return False
     for tok in tokens:
-        if tok.kind == "function" and ascii_lower(tok.value) in GLOBAL_SUBSTITUTION_FUNCTIONS:
+        if tok.kind == "function" and ascii_lower(tok.value) in allowed_functions:
             return True
     return False
+
+
+def _contains_global_substitution(tokens: Sequence[CssToken]) -> bool:
+    """Return True if `tokens` contains `var(...)`, `env(...)`, `attr(...)`, `first-valid(...)`, or `inherit(...)`."""
+    return _contains_substitution(tokens, GLOBAL_SUBSTITUTION_FUNCTIONS)

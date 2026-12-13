@@ -14,6 +14,7 @@ from stixis import (
     Keyword,
     LocalFont,
     Pct,
+    Px,
     RawDeclaration,
     SerializationOptions,
     StixisSyntaxError,
@@ -632,3 +633,75 @@ def test_custom_property_and_substitution_preserve_function_casing() -> None:
     assert canonicalize("background-image", "LINEAR-GRADIENT(red, blue)") == (
         "linear-gradient(red, blue)"
     )
+
+
+def test_substitution_contexts_across_properties_and_descriptors() -> None:
+    """Issue #155: preserve pending-substitution on properties and env() on descriptors while rejecting disallowed descriptor substitutions."""
+    # Valid pending-substitution property values (CSS Variables 1 §3 / CSS Values 5 #resolve-property).
+    for prop, val in (
+        ("width", "not-a-length var(--x)"),
+        ("width", "calc(1px var(--op) 2px)"),
+        ("width", "env(safe-area-inset-left, 0px)"),
+        ("width", "attr(data-w px, 10px)"),
+        ("width", "first-valid(10px, 20px)"),
+        ("width", "inherit(--w, 10px)"),
+        ("color", "LCH(from var(--accent) l c calc(h + 180))"),
+        ("font-style", "var(--s)"),
+        ("font-style", "env(fs)"),
+        ("font-language-override", "var(--lang)"),
+        ("font-language-override", "env(lang)"),
+    ):
+        assert canonicalize(prop, val) == val
+
+    # Structured sequence path on properties vs descriptors vs non-property targets.
+    assert serialize_value("border", (Px(1), "solid", "var(--c)")) == "1px solid var(--c)"
+    assert serialize_value("@page/size", ("A4", "env(orient)")) == "A4 env(orient)"
+    with pytest.raises(StixisValidationError):
+        serialize_value("@page/size", ("A4", "var(--orient)"))
+    with pytest.raises(StixisValidationError):
+        serialize_value("<supports-condition>", ("not-a-supports-condition", "var(--x)"))
+
+    # env() is permitted in any @at-rule descriptor (CSS Environment Variables 1 §2).
+    for target, val, expected in (
+        ("@font-face/font-weight", "env(foo)", "env(foo)"),
+        ("@font-face/font-weight", "env(font-weight, 400)", "env(font-weight, 400)"),
+        ("@font-face/font-style", "env(foo)", "env(foo)"),
+        ("@font-face/font-language-override", "env(foo)", "env(foo)"),
+        ("@font-face/unicode-range", "env(foo)", "env(foo)"),
+        ("@font-face/unicode-range", r"e\6ev(foo)", "env(foo)"),
+        ("@font-face/unicode-range", "env(foo, U+0041-005A)", "env(foo, U+41-5A)"),
+        ("@font-face/unicode-range", "U+00FF, env(foo)", "U+FF, env(foo)"),
+        (
+            "@font-face/unicode-range",
+            "U+3040-309F, env(extra, U+4??)",
+            "U+3040-309F, env(extra, U+400-4FF)",
+        ),
+        ("@font-face/src", "env(foo)", "env(foo)"),
+        ("@counter-style/system", "env(foo)", "env(foo)"),
+    ):
+        assert canonicalize(target, val) == expected
+
+    assert serialize_value("@font-face/font-weight", "env(fw, 400)") == "env(fw, 400)"
+    assert serialize_value("@font-face/font-style", "env(fs)") == "env(fs)"
+    assert serialize_value("@font-face/unicode-range", "env(ur)") == "env(ur)"
+
+    # Element-dependent substitution functions are rejected on typed descriptors (WPT variable-font-face-01/02).
+    for target, bad in (
+        ("@font-face/font-weight", "var(--w)"),
+        ("@font-face/font-weight", "calc(100 + var(--w))"),
+        ("@font-face/font-weight", "attr(data-w)"),
+        ("@font-face/font-weight", "first-valid(400, 700)"),
+        ("@font-face/font-weight", "inherit(--w)"),
+        ("@font-face/font-style", "var(--s)"),
+        ("@font-face/font-language-override", "var(--lang)"),
+        ("@font-face/unicode-range", "var(--r)"),
+        ("@font-face/src", "var(--src)"),
+        ("@counter-style/system", "var(--sys)"),
+    ):
+        with pytest.raises(StixisValidationError):
+            canonicalize(target, bad)
+
+    # Generic <declaration-value>? descriptors accept all substitution functions via their grammar.
+    for target in ("@function/result", "@property/initial-value"):
+        for val in ("var(--x)", "env(foo)", "attr(data-v)", "first-valid(10px)", "inherit(--x)"):
+            assert canonicalize(target, val) == val
