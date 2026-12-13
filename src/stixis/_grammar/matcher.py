@@ -393,6 +393,9 @@ class _TokenMatcher:
                 return [(next_pos, rendered_sum)]
             return []
 
+        if not node.is_property and node.name == "<declaration>":
+            return self._match_declaration_tokens(pos)
+
         guard_key = (node.name, node.is_property, pos)
         if guard_key in self._active_refs:
             return []
@@ -806,6 +809,36 @@ class _TokenMatcher:
                 seen_pairs.add(pair)
                 out_pairs.append(pair)
         return out_pairs
+
+    def _match_declaration_tokens(self, pos: int) -> list[tuple[int, str]]:
+        """Match `<declaration>` (`css-syntax-3` §5.4.6 / `css-conditional-3` §6.1): `<ident> : <declaration-value>? [ ! important ]?`."""
+        n_toks = len(self.tokens)
+        if pos + 2 > n_toks:
+            return []
+        if self.tokens[pos].kind != "ident" or self.tokens[pos + 1].kind != "colon":
+            return []
+        val_tokens = self.tokens[pos + 2 :]
+        body_tokens = val_tokens
+        if (
+            len(val_tokens) >= 2
+            and val_tokens[-2].kind == "delim"
+            and val_tokens[-2].value == "!"
+            and val_tokens[-1].kind == "ident"
+            and ascii_lower(val_tokens[-1].value) == "important"
+        ):
+            body_tokens = val_tokens[:-2]
+        if _has_disallowed_declaration_value_tokens(body_tokens):
+            return []
+        return [
+            (
+                n_toks,
+                format_token_sequence(
+                    self.tokens[pos:],
+                    options=self.options,
+                    preserve_whitespace=self.preserve_selector_whitespace,
+                ),
+            )
+        ]
 
     def _match_font_style_tokens(self, pos: int, *, is_descriptor: bool) -> list[tuple[int, str]]:
         if pos >= len(self.tokens) or self.tokens[pos].kind != "ident":

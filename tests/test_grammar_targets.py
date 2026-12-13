@@ -1113,8 +1113,35 @@ def test_mixed_supports_conditions_and_balanced_paren_groups() -> None:
     # <supports-decl> and other parenthesized conditional / generic productions.
     assert canonicalize("<supports-decl>", "(color: red)") == "(color: red)"
     assert canonicalize("<supports-decl>", "(color: var(--x))") == "(color: var(--x))"
+    assert canonicalize("<supports-decl>", "(color: red !important)") == "(color: red ! important)"
+    assert (
+        canonicalize("<supports-decl>", "(color: var(--x) !important)")
+        == "(color: var(--x) ! important)"
+    )
+    assert canonicalize("<supports-decl>", "(color: red ! IMPORTANT)") == "(color: red ! IMPORTANT)"
+    assert canonicalize("<supports-decl>", "(color: !important)") == "(color: ! important)"
+    assert canonicalize("<supports-decl>", "(color: )") == "(color:)"
+    assert canonicalize("<supports-decl>", "(--foo: )") == "(--foo:)"
     assert canonicalize("<supports-decl>", "(color: rgb(1, 2, 3))") == "(color: rgb(1, 2, 3))"
     assert canonicalize("<supports-decl>", "(--my-cond)") == "(--my-cond)"
+    assert canonicalize("<supports-decl>", "(--my-cond: 1)") == "(--my-cond: 1)"
+    assert (
+        canonicalize("<supports-condition>", "selector(.a.b) and (color: var(--x) !important)")
+        == "selector(.a.b) and (color: var(--x) ! important)"
+    )
+    assert (
+        canonicalize("<supports-condition>", "selector(.a.b) and (color: red !important)")
+        == "selector(.a.b) and (color: red ! important)"
+    )
+    assert canonicalize("<supports-condition>", "(42)") == "(42)"
+    assert canonicalize("<supports-condition>", "(garbage)") == "(garbage)"
+    assert canonicalize("<supports()>", "supports(color: red !important)") == (
+        "supports(color: red ! important)"
+    )
+    assert canonicalize("<supports-import-condition>", "supports(color: var(--x) !important)") == (
+        "supports(color: var(--x) ! important)"
+    )
+    assert canonicalize("<supports-import-condition>", "supports((42))") == "supports((42))"
     assert canonicalize("<supports-env-fn>", "env(safe-area-inset-top)") == (
         "env(safe-area-inset-top)"
     )
@@ -1150,17 +1177,15 @@ def test_mixed_supports_conditions_and_balanced_paren_groups() -> None:
     deep_media = "(" * 25 + "min-width: env(foo)" + ")" * 25
     assert canonicalize("<media-condition>", deep_media) == deep_media
 
-    # <declaration-value> inside <supports-decl> allows nested ';' inside function arguments,
-    # while <supports-condition> accepts top-level ';'/'!' inside parens via <general-enclosed>.
+    # <declaration> inside <supports-decl> allows nested ';'/! inside function arguments,
+    # while <supports-condition> accepts top-level ';'/invalid '!' inside parens via <general-enclosed>.
     assert canonicalize("<supports-decl>", "(color: var(--x, a; b))") == "(color: var(--x, a; b))"
+    assert canonicalize("<supports-decl>", "(color: var(--x, a ! b))") == "(color: var(--x, a ! b))"
     assert (
         canonicalize("<supports-condition>", "(color: red; display: block)")
         == "(color: red; display: block)"
     )
-    assert (
-        canonicalize("<supports-condition>", "(color: red !important)")
-        == "(color: red ! important)"
-    )
+    assert canonicalize("<supports-condition>", "(color: red ! bogus)") == "(color: red ! bogus)"
 
 
 def test_substitution_context_restrictions_on_non_property_targets() -> None:
@@ -1173,11 +1198,19 @@ def test_substitution_context_restrictions_on_non_property_targets() -> None:
         ("<supports-condition>", "(color: red) and (display: grid) or (color: blue)"),
         ("<supports-condition>", "selector(.a.b) and"),
         ("<supports-decl>", "()"),
+        ("<supports-decl>", "(42)"),
+        ("<supports-decl>", "(garbage)"),
+        ("<supports-decl>", "(: red)"),
         ("<supports-decl>", "(color: red) extra"),
         ("<supports-decl>", "(color: red; display: block)"),
         ("<supports-decl>", "(width: 1px;)"),
         ("<supports-decl>", "(color: red ! bogus)"),
-        ("<supports-decl>", "(color: red !important)"),
+        ("<supports-decl>", "(color: red !important extra)"),
+        ("<supports-decl>", "(color: red !important !important)"),
+        ("<supports-decl>", "(color: red !importan\u212a)"),
+        ("<supports-decl>", "(color: red !\u0130mportant)"),
+        ("<supports()>", "supports(42)"),
+        ("<supports-import-condition>", "supports(42)"),
         ("<supports-env-fn>", "env(123)"),
         ("<supports-selector-fn>", "selector(.a.b var(--x))"),
         ("<media-condition>", "not-a-media-condition env(foo)"),
