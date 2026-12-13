@@ -38,6 +38,7 @@ from stixis._grammar.vds import (
 from stixis._syntax.serialize import (
     CSS_WIDE_KEYWORDS,
     RESERVED_CUSTOM_IDENT_KEYWORDS,
+    _needs_token_boundary_space,
     _serialize_dimension_unit,
     ascii_lower,
     format_token_sequence,
@@ -101,6 +102,45 @@ from stixis.values import (
     Url,
 )
 
+_SELECTOR_SYNTAX_TARGETS: frozenset[str] = frozenset(
+    {
+        "<selector-list>",
+        "<complex-selector-list>",
+        "<complex-selector>",
+        "<complex-selector-unit>",
+        "<complex-real-selector-list>",
+        "<complex-real-selector>",
+        "<relative-selector-list>",
+        "<relative-selector>",
+        "<relative-real-selector-list>",
+        "<relative-real-selector>",
+        "<compound-selector-list>",
+        "<compound-selector>",
+        "<pseudo-compound-selector>",
+        "<simple-selector-list>",
+        "<simple-selector>",
+        "<type-selector>",
+        "<wq-name>",
+        "<ns-prefix>",
+        "<subclass-selector>",
+        "<id-selector>",
+        "<class-selector>",
+        "<attribute-selector>",
+        "<attr-matcher>",
+        "<pseudo-element-selector>",
+        "<legacy-pseudo-element-selector>",
+        "<pseudo-class-selector>",
+        "<combinator>",
+        "<supports-selector-fn>",
+        "<page-selector-list>",
+        "<page-selector>",
+        "<pseudo-page>",
+        "<pt-class-selector>",
+        "<pt-name-and-class-selector>",
+        "<custom-selector>",
+    }
+)
+
 
 def _is_property_target(target: str, at_rule: str | None) -> bool:
     """Return True if `target` is a CSS property (standard or custom `--*`), not a `<type>`, descriptor, or prelude."""
@@ -121,6 +161,7 @@ class _TokenMatcher:
         allow_css_wide_in_multiword_family: bool = False,
         calc_context_keywords: frozenset[str] = frozenset(),
         calc_context_functions: frozenset[str] = frozenset(),
+        preserve_selector_whitespace: bool = False,
     ) -> None:
         self.tokens = [t for t in tokens if t.kind != "whitespace"]
         self.options = options
@@ -129,6 +170,7 @@ class _TokenMatcher:
         self.allow_css_wide_in_multiword_family = allow_css_wide_in_multiword_family
         self.calc_context_keywords = calc_context_keywords
         self.calc_context_functions = calc_context_functions
+        self.preserve_selector_whitespace = preserve_selector_whitespace
         self._active_refs: set[tuple[str, bool, int]] = set()
 
     def match_root(self, node: ValueNode, *, allow_css_wide: bool = True) -> str | None:
@@ -143,7 +185,11 @@ class _TokenMatcher:
                 forbid_top_level_bang=True,
                 forbid_top_level_semicolon=True,
             )
-            return format_token_sequence(self.tokens, options=self.options)
+            return format_token_sequence(
+                self.tokens,
+                options=self.options,
+                preserve_whitespace=self.preserve_selector_whitespace,
+            )
 
         for pos, rendered in self.match_node(node, 0):
             if pos == len(self.tokens) and rendered != "":
@@ -272,6 +318,9 @@ class _TokenMatcher:
             return []
         self._active_refs.add(guard_key)
         saved_calc_keywords = self.calc_context_keywords
+        saved_selector_ws = self.preserve_selector_whitespace
+        if not node.is_property and ascii_lower(node.name) in _SELECTOR_SYNTAX_TARGETS:
+            self.preserve_selector_whitespace = True
         narrowed_channels = (
             narrow_predefined_color_param_channels(node.name, saved_calc_keywords)
             if not node.is_property
@@ -288,10 +337,12 @@ class _TokenMatcher:
                 self.calc_context_keywords = saved_calc_keywords
                 raise
             finally:
+                self.preserve_selector_whitespace = saved_selector_ws
                 self._active_refs.discard(guard_key)
         try:
             return self.match_node(target_node, pos, eff_min, eff_max)
         finally:
+            self.preserve_selector_whitespace = saved_selector_ws
             self._active_refs.discard(guard_key)
 
     def _match_function(self, node: FunctionNode, pos: int) -> list[tuple[int, str]]:
@@ -350,12 +401,44 @@ class _TokenMatcher:
             self.forbidden_custom_idents,
             calc_context_keywords=self.calc_context_keywords,
             calc_context_functions=self.calc_context_functions,
+            preserve_selector_whitespace=self.preserve_selector_whitespace,
         )
         results = []
         for end_p, rendered in sub_matcher.match_node(node.arg, 0):
             if end_p == len(sub_matcher.tokens):
                 results.append((next_pos, f"{fn_name}({rendered})"))
         return results
+
+    def _join_selector_parts(self, parts: Sequence[tuple[int, int, str]]) -> str:
+        out: list[str] = []
+        prev_end: int | None = None
+        for start_pos, end_pos, text in parts:
+            if not text:
+                continue
+            if prev_end is None:
+                out.append(text)
+                prev_end = end_pos
+                continue
+            prev_tok = self.tokens[prev_end - 1]
+            cur_tok = self.tokens[start_pos]
+            if prev_tok.kind in ("function", "(", "[") or cur_tok.kind in (
+                ")",
+                "]",
+                "comma",
+                "semicolon",
+            ):
+                need_space = False
+            elif prev_tok.kind == "comma":
+                need_space = True
+            else:
+                need_space = cur_tok.ws_before or _needs_token_boundary_space(
+                    prev_tok, cur_tok, tok_text=text
+                )
+            if need_space:
+                out.append(" ")
+            out.append(text)
+            prev_end = end_pos
+        return "".join(out)
 
     def _match_juxtapose(
         self,
@@ -406,6 +489,37 @@ class _TokenMatcher:
                 if not c_states:
                     return []
             return [(end_pos, ", ".join(rc)) for end_pos, rc in c_states]
+
+        if self.preserve_selector_whitespace:
+            span_states: list[tuple[int, list[tuple[int, int, str]]]] = [(pos, [])]
+            for child in items:
+                next_span_states: list[tuple[int, list[tuple[int, int, str]]]] = []
+                span_seen: set[tuple[int, tuple[tuple[int, int, str], ...]]] = set()
+                for cur_pos, parts in span_states:
+                    for nxt_pos, rendered in self.match_node(
+                        child, cur_pos, min_override, max_override
+                    ):
+                        new_parts = (
+                            [*parts, (cur_pos, nxt_pos, rendered)]
+                            if rendered != "" and nxt_pos > cur_pos
+                            else parts
+                        )
+                        span_key = (nxt_pos, tuple(new_parts))
+                        if span_key not in span_seen:
+                            span_seen.add(span_key)
+                            next_span_states.append((nxt_pos, new_parts))
+                span_states = next_span_states
+                if not span_states:
+                    return []
+
+            span_out: list[tuple[int, str]] = []
+            seen_out: set[tuple[int, str]] = set()
+            for end_pos, parts in span_states:
+                pair = (end_pos, self._join_selector_parts(parts))
+                if pair not in seen_out:
+                    seen_out.add(pair)
+                    span_out.append(pair)
+            return span_out
 
         states: list[tuple[int, list[str]]] = [(pos, [])]
         for child in items:
@@ -497,6 +611,43 @@ class _TokenMatcher:
             out = [(p, s) for p, s in child_matches if p > pos]
             out.append((pos, ""))
             return out
+
+        if self.preserve_selector_whitespace and not node.comma_separated:
+            span_results: list[tuple[int, list[tuple[int, int, str]]]] = []
+            if node.min_count == 0:
+                span_results.append((pos, []))
+
+            span_queue: list[tuple[int, list[tuple[int, int, str]]]] = [(pos, [])]
+            span_seen: set[tuple[int, tuple[tuple[int, int, str], ...]]] = set()
+
+            while span_queue:
+                cur_pos, acc = span_queue.pop()
+                count = len(acc)
+                if node.max_count is not None and count >= node.max_count:
+                    continue
+
+                child_matches = self.match_node(node.child, cur_pos, min_override, max_override)
+                for nxt_pos, rendered in child_matches:
+                    if nxt_pos == cur_pos:
+                        continue
+                    new_acc = [*acc, (cur_pos, nxt_pos, rendered)]
+                    span_key = (nxt_pos, tuple(new_acc))
+                    if span_key in span_seen:
+                        continue
+                    span_seen.add(span_key)
+                    if len(new_acc) >= node.min_count:
+                        span_results.append((nxt_pos, new_acc))
+                    span_queue.append((nxt_pos, new_acc))
+
+            span_pairs: list[tuple[int, str]] = []
+            seen_span_pairs: set[tuple[int, str]] = set()
+            for end_pos, items in sorted(span_results, key=lambda x: -x[0]):
+                joined = self._join_selector_parts(items)
+                pair = (end_pos, joined)
+                if pair not in seen_span_pairs:
+                    seen_span_pairs.add(pair)
+                    span_pairs.append(pair)
+            return span_pairs
 
         results: list[tuple[int, list[str]]] = []
         if node.min_count == 0:
@@ -591,7 +742,16 @@ class _TokenMatcher:
             if pos >= len(self.tokens):
                 return []
             rest = self.tokens[pos:]
-            return [(len(self.tokens), format_token_sequence(rest, options=self.options))]
+            return [
+                (
+                    len(self.tokens),
+                    format_token_sequence(
+                        rest,
+                        options=self.options,
+                        preserve_whitespace=self.preserve_selector_whitespace,
+                    ),
+                )
+            ]
 
         if kind in ("<unicode-range-token>", "<urange>"):
             consumed = consume_urange_tokens(self.tokens, pos)
@@ -1712,6 +1872,7 @@ def evaluate_canonicalize(
         forbidden_custom_idents=forbidden_idents,
         raw_text=css_text,
         calc_context_functions=calc_funcs,
+        preserve_selector_whitespace=(ascii_lower(target) in _SELECTOR_SYNTAX_TARGETS),
     )
     if (
         at_rule is not None
