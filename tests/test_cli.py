@@ -90,3 +90,23 @@ def test_cli_subprocess_entrypoint() -> None:
     )
     assert res.returncode == 0
     assert res.stdout.strip() == "U+3040-309F"
+
+
+def test_cli_ascii_case_insensitive_check_and_inspect(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Issue #149: CLI check/inspect match CSS keywords and at-rules ASCII case-insensitively only."""
+    rc_ascii = cli_main(["check", "display", "blocK"])
+    captured = capsys.readouterr()
+    assert rc_ascii == EXIT_OK
+    assert captured.out.strip() == "block"
+
+    rc_kelvin = cli_main(["check", "display", "bloc\u212a"])
+    captured = capsys.readouterr()
+    assert rc_kelvin == EXIT_VALIDATION_ERROR
+    assert "Invalid value for 'display'" in captured.err
+
+    rc_bad_at = cli_main(["inspect", "@\u212aeyframes"])
+    captured = capsys.readouterr()
+    assert rc_bad_at == EXIT_NOT_FOUND
+    assert "unknown CSS target" in captured.err
