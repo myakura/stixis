@@ -260,17 +260,19 @@ def test_format_token_sequence_preserve_whitespace_mode_and_token_boundaries() -
             == expected
         )
 
-    # CSS Syntax 3 §9 token-boundary hazards still get separated even without input whitespace.
+    # CSS Syntax 3 §9 token-boundary hazards separate with `/**/` without adding whitespace.
     for raw, expected in (
-        ("a/**/b", "a b"),
-        ("a/**/(b)", "a (b)"),
-        ("-/**/var(--x)", "- var(--x)"),
-        ("#/**/foo", "# foo"),
-        ("1/**/px", "1 px"),
-        ("--/**/>", "-- >"),
-        ("/**//**///**/*", "/ *"),
-        ("*/**//", "* /"),
+        ("a/**/b", "a/**/b"),
+        ("a/**/(b)", "a/**/(b)"),
+        ("-/**/var(--x)", "-/**/var(--x)"),
+        ("#/**/foo", "#/**/foo"),
+        ("1/**/px", "1/**/px"),
+        ("--/**/>", "--/**/>"),
+        ("/**//**///**/*", "//**/*"),
+        ("*/**//", "*/**//"),
     ):
         rendered = format_token_sequence(tokenize_css(raw), preserve_whitespace=True)
         assert rendered == expected
-        assert [t.kind for t in tokenize_css(rendered)] == [t.kind for t in tokenize_css(raw)]
+        out_toks = tokenize_css(rendered)
+        assert [t.kind for t in out_toks] == [t.kind for t in tokenize_css(raw)]
+        assert not any(t.ws_before for t in out_toks)

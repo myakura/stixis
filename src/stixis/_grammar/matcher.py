@@ -38,7 +38,7 @@ from stixis._grammar.vds import (
 from stixis._syntax.serialize import (
     CSS_WIDE_KEYWORDS,
     RESERVED_CUSTOM_IDENT_KEYWORDS,
-    _needs_token_boundary_space,
+    _needs_token_boundary_separator,
     _serialize_dimension_unit,
     ascii_lower,
     format_token_sequence,
@@ -421,21 +421,20 @@ class _TokenMatcher:
                 continue
             prev_tok = self.tokens[prev_end - 1]
             cur_tok = self.tokens[start_pos]
+            sep = ""
             if prev_tok.kind in ("function", "(", "[") or cur_tok.kind in (
                 ")",
                 "]",
                 "comma",
                 "semicolon",
             ):
-                need_space = False
-            elif prev_tok.kind == "comma":
-                need_space = True
-            else:
-                need_space = cur_tok.ws_before or _needs_token_boundary_space(
-                    prev_tok, cur_tok, tok_text=text
-                )
-            if need_space:
-                out.append(" ")
+                sep = ""
+            elif prev_tok.kind == "comma" or cur_tok.ws_before:
+                sep = " "
+            elif _needs_token_boundary_separator(prev_tok, cur_tok, tok_text=text):
+                sep = "/**/"
+            if sep:
+                out.append(sep)
             out.append(text)
             prev_end = end_pos
         return "".join(out)

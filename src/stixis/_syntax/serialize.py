@@ -31,7 +31,7 @@ __all__ = [
     "CSS_WIDE_KEYWORDS",
     "RESERVED_CUSTOM_IDENT_KEYWORDS",
     "_is_valid_dimension_unit",
-    "_needs_token_boundary_space",
+    "_needs_token_boundary_separator",
     "_serialize_dimension_unit",
     "ascii_lower",
     "canonicalize_unit",
@@ -448,13 +448,13 @@ _IDENT_START_CUR_KINDS: frozenset[str] = frozenset({"ident", "function", "url", 
 _NUMERIC_CUR_KINDS: frozenset[str] = frozenset({"number", "percentage", "dimension"})
 
 
-def _needs_token_boundary_space(
+def _needs_token_boundary_separator(
     prev: CssToken,
     tok: CssToken,
     *,
     tok_text: str = "",
 ) -> bool:
-    """Return True if concatenating `prev` and `tok` without whitespace would change CSS Syntax 3 §9 tokenization."""
+    """Return True if concatenating `prev` and `tok` directly would change CSS Syntax 3 §9 tokenization."""
     pk = prev.kind
     tk = tok.kind
     pv = prev.value
@@ -553,23 +553,24 @@ def format_token_sequence(
         else:
             tok_text = tok.value
 
+        sep = ""
         if prev is None:
-            need_space = False
+            sep = ""
         elif preserve_whitespace:
             if prev.kind in ("function", "(", "[") or tok.kind in (")", "]", "comma", "semicolon"):
-                need_space = False
-            elif prev.kind == "comma":
-                need_space = True
-            else:
-                need_space = has_ws or _needs_token_boundary_space(prev, tok, tok_text=tok_text)
-        else:
-            need_space = not (
-                prev.kind in ("function", "(", "[")
-                or tok.kind in (")", "]", "comma", "semicolon", "colon")
-            )
+                sep = ""
+            elif prev.kind == "comma" or has_ws:
+                sep = " "
+            elif _needs_token_boundary_separator(prev, tok, tok_text=tok_text):
+                sep = "/**/"
+        elif not (
+            prev.kind in ("function", "(", "[")
+            or tok.kind in (")", "]", "comma", "semicolon", "colon")
+        ):
+            sep = " "
 
-        if need_space:
-            out.append(" ")
+        if sep:
+            out.append(sep)
 
         out.append(tok_text)
         prev = tok
