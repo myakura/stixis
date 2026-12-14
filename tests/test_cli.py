@@ -144,3 +144,48 @@ def test_cli_check_preserves_selector_whitespace(
         captured = capsys.readouterr()
         assert rc == EXIT_OK
         assert captured.out.strip() == expected
+
+
+def test_cli_check_and_inspect_id_selector_and_hash_token(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Issue #159: CLI check/inspect validate ID selectors while keeping `<hash-token>` internal."""
+    rc_inspect = cli_main(["inspect", "<id-selector>"])
+    captured = capsys.readouterr()
+    assert rc_inspect == EXIT_OK
+    assert "<id-selector> (type)" in captured.out
+    assert "syntax: <hash-token>" in captured.out
+
+    for target, raw, expected in (
+        ("<id-selector>", "#id", "#id"),
+        ("<id-selector>", "#MyID", "#MyID"),
+        ("<id-selector>", r"#\31 23", r"#\31 23"),
+        ("<selector-list>", "#id.a", "#id.a"),
+        ("<selector-list>", "#id .a", "#id .a"),
+        ("<supports-selector-fn>", "selector(#id.a)", "selector(#id.a)"),
+        (
+            "<supports-condition>",
+            "selector(#id.a) and (color: var(--x))",
+            "selector(#id.a) and (color: var(--x))",
+        ),
+        (
+            "<supports-condition>",
+            "(color: var(--x)) and selector(#id .a)",
+            "(color: var(--x)) and selector(#id .a)",
+        ),
+    ):
+        rc = cli_main(["check", target, raw])
+        captured = capsys.readouterr()
+        assert rc == EXIT_OK
+        assert captured.out.strip() == expected
+
+    rc_bad = cli_main(["check", "<id-selector>", "#123"])
+    captured = capsys.readouterr()
+    assert rc_bad == EXIT_VALIDATION_ERROR
+    assert "<id-selector>" in captured.err
+
+    for argv in (["inspect", "<hash-token>"], ["check", "<hash-token>", "#id"]):
+        rc_unknown = cli_main(argv)
+        captured = capsys.readouterr()
+        assert rc_unknown == EXIT_NOT_FOUND
+        assert "unknown CSS target" in captured.err

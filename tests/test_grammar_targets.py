@@ -1268,3 +1268,198 @@ def test_substitution_context_restrictions_on_non_property_targets() -> None:
         ("<pseudo-class-selector>", ":is(-/**/var(--x))"),
     ):
         assert canonicalize(target, val) == val
+
+
+def test_hash_token_primitive_matches_both_hash_type_flags() -> None:
+    """Issue #159: generic `<hash-token>` primitive matches both `id` and `unrestricted` hash tokens."""
+    from stixis._grammar.matcher import _TokenMatcher
+    from stixis._grammar.vds import PrimitiveNode
+    from stixis._syntax.tokenizer import tokenize_css
+    from stixis.options import DEFAULT_OPTIONS
+
+    prim = PrimitiveNode("<hash-token>")
+    for raw, expected, expected_value, expected_hash_type in (
+        ("#id", "#id", "id", "id"),
+        ("#MyID", "#MyID", "MyID", "id"),
+        (r"#\31 23", r"#\31 23", "123", "id"),
+        (r"#-\31 23", r"#-\31 23", "-123", "id"),
+        (r"#\-", r"#\-", "-", "id"),
+        ("#--a", "#--a", "--a", "id"),
+        ("#foo\\", "#foo\ufffd", "foo\ufffd", "id"),
+        ("#123", "#123", "123", "unrestricted"),
+        ("#-1", "#-1", "-1", "unrestricted"),
+        ("#-", "#-", "-", "unrestricted"),
+        (r"#1\;color", r"#1\;color", "1;color", "unrestricted"),
+    ):
+        rendered = _TokenMatcher(tokenize_css(raw), DEFAULT_OPTIONS).match_root(
+            prim, allow_css_wide=False
+        )
+        assert rendered == expected
+        retokens = [t for t in tokenize_css(rendered) if t.kind != "whitespace"]
+        assert len(retokens) == 1
+        assert (retokens[0].kind, retokens[0].value, retokens[0].hash_type) == (
+            "hash",
+            expected_value,
+            expected_hash_type,
+        )
+
+    for non_hash in ("#", "id", ".a", "123"):
+        assert (
+            _TokenMatcher(tokenize_css(non_hash), DEFAULT_OPTIONS).match_root(
+                prim, allow_css_wide=False
+            )
+            is None
+        )
+
+    # Standalone `<hash-token>` remains an internal primitive, not a public target.
+    with pytest.raises(StixisValidationError, match="Unknown CSS target"):
+        canonicalize("<hash-token>", "#id")
+
+
+def test_id_selector_validation_and_supports_conditions() -> None:
+    """Issue #159: `<id-selector>` enforces `id` hash tokens, preserves selector whitespace, and keeps `<general-enclosed>` fallback."""
+    from stixis._syntax.tokenizer import tokenize_css
+
+    # Direct `<id-selector>` target (case-insensitive target lookup, case-sensitive identifier).
+    assert canonicalize("<id-selector>", "#id") == "#id"
+    assert canonicalize("<id-selector>", "#MyID") == "#MyID"
+    assert canonicalize("<ID-SELECTOR>", "#MyID") == "#MyID"
+    assert canonicalize("id-selector", "#MyID") == "#MyID"
+    assert canonicalize("<id-selector>", r"#-\31 23") == r"#-\31 23"
+    assert canonicalize("<id-selector>", r"#\-") == r"#\-"
+    assert canonicalize("<id-selector>", "#--a") == "#--a"
+    assert canonicalize("<id-selector>", "#foo\\") == "#foo\ufffd"
+
+    # Escaped leading digit remains a valid ID selector after serialization and re-tokenization.
+    escaped_id = canonicalize("<id-selector>", r"#\31 23")
+    assert escaped_id == r"#\31 23"
+    retokens = [t for t in tokenize_css(escaped_id) if t.kind != "whitespace"]
+    assert [(t.kind, t.value, t.hash_type) for t in retokens] == [("hash", "123", "id")]
+    assert canonicalize("<id-selector>", escaped_id) == r"#\31 23"
+
+    # Unrestricted hash tokens and non-hash tokens are rejected on `<id-selector>`.
+    for bad_direct in ("#123", "#-1", "#-", r"#1\;color", "#", "id"):
+        with pytest.raises(StixisValidationError) as exc_info:
+            canonicalize("<id-selector>", bad_direct)
+        assert "<id-selector>" in str(exc_info.value)
+
+    # Nested grammar references (`<id>`, `<element()>`, `background-image`, `nav-up`).
+    assert canonicalize("<id>", "#MyID") == "#MyID"
+    assert canonicalize("<id>", r"#\31 23") == r"#\31 23"
+    assert canonicalize("<element()>", "element(#MyID)") == "element(#MyID)"
+    assert canonicalize("<element()>", "ELEMENT(#MyID)") == "element(#MyID)"
+    assert canonicalize("<element()>", r"element(#\31 23)") == r"element(#\31 23)"
+    assert canonicalize("background-image", "element(#MyID)") == "element(#MyID)"
+    opts_all = SerializationOptions(min_engines=0)
+    assert canonicalize("nav-up", "#MyID root", options=opts_all) == "#MyID root"
+
+    for target, bad_nested in (
+        ("<id>", "#123"),
+        ("<id>", "#-1"),
+        ("<element()>", "element(#123)"),
+        ("background-image", "element(#123)"),
+        ("<selector-list>", "#123"),
+        ("<selector-list>", "#123.a"),
+        ("<supports-selector-fn>", "selector(#123)"),
+        ("<supports-selector-fn>", "selector(#123.a)"),
+    ):
+        with pytest.raises(StixisValidationError):
+            canonicalize(target, bad_nested)
+
+    with pytest.raises(StixisValidationError):
+        canonicalize("nav-up", "#123 root", options=opts_all)
+
+    # Compound vs descendant selectors, token boundaries, and nested functional pseudo-classes.
+    for target, raw, expected in (
+        ("<selector-list>", "#id.a", "#id.a"),
+        ("<selector-list>", "#id .a", "#id .a"),
+        ("<selector-list>", "#MyID.a", "#MyID.a"),
+        ("<selector-list>", "#MyID .a", "#MyID .a"),
+        ("<selector-list>", "#id:hover", "#id:hover"),
+        ("<selector-list>", "#id :hover", "#id :hover"),
+        ("<selector-list>", "#id::before", "#id::before"),
+        ("<selector-list>", "#id ::before", "#id ::before"),
+        ("<selector-list>", "a#id", "a#id"),
+        ("<selector-list>", "a #id", "a #id"),
+        ("<selector-list>", "a:link.class#ident", "a:link.class#ident"),
+        ("<selector-list>", "#id#other", "#id#other"),
+        ("<selector-list>", "#id #other", "#id #other"),
+        ("<selector-list>", "#id:is(.a, #other:not(.b))", "#id:is(.a, #other:not(.b))"),
+        ("<selector-list>", ":is(#id.a, #id .a)", ":is(#id.a, #id .a)"),
+        ("<selector-list>", "#id:has(> #child.x)", "#id:has(> #child.x)"),
+        ("<selector-list>", r"#\31 23.a", r"#\31 23.a"),
+        ("<selector-list>", r"#\31 23 .a", r"#\31 23 .a"),
+        ("<selector-list>", r"#\31.a", r"#\31 .a"),
+        ("<selector-list>", r"#\31  .a", r"#\31  .a"),
+        ("<selector-list>", "#id/**/div", "#id/**/div"),
+        ("<supports-selector-fn>", "selector(#id.a)", "selector(#id.a)"),
+        ("<supports-selector-fn>", "selector(#id .a)", "selector(#id .a)"),
+        ("<supports-selector-fn>", "selector(#id:hover)", "selector(#id:hover)"),
+        ("<supports-selector-fn>", "selector(#id :hover)", "selector(#id :hover)"),
+        ("<supports-selector-fn>", "selector(a:link.class#ident)", "selector(a:link.class#ident)"),
+        ("<supports-condition>", "selector(#id.a)", "selector(#id.a)"),
+        ("<supports-condition>", "selector(#id .a)", "selector(#id .a)"),
+        (
+            "<supports-condition>",
+            "selector(#id.a) and (color: var(--x))",
+            "selector(#id.a) and (color: var(--x))",
+        ),
+        (
+            "<supports-condition>",
+            "selector(#id .a) and (color: var(--x))",
+            "selector(#id .a) and (color: var(--x))",
+        ),
+        (
+            "<supports-condition>",
+            "(color: var(--x)) and selector(#id.a)",
+            "(color: var(--x)) and selector(#id.a)",
+        ),
+        (
+            "<supports-condition>",
+            "(color: var(--x)) and selector(#id .a)",
+            "(color: var(--x)) and selector(#id .a)",
+        ),
+        (
+            "<supports-condition>",
+            "selector(#MyID:hover) or (color: var(--x))",
+            "selector(#MyID:hover) or (color: var(--x))",
+        ),
+        (
+            "<supports-condition>",
+            "selector(#MyID :hover) or (color: var(--x))",
+            "selector(#MyID :hover) or (color: var(--x))",
+        ),
+        (
+            "<supports-condition>",
+            "selector(#id:is(.a, #other:not(.b))) and (color: var(--x))",
+            "selector(#id:is(.a, #other:not(.b))) and (color: var(--x))",
+        ),
+    ):
+        assert canonicalize(target, raw) == expected
+
+    # Legitimate `<general-enclosed>` fallback remains active for invalid selectors in `<supports-condition>`.
+    assert canonicalize("<supports-condition>", "selector(#123)") == "selector(#123)"
+    assert canonicalize("<supports-condition>", "selector(#123.a)") == "selector(#123 . a)"
+    assert (
+        canonicalize("<supports-condition>", "selector(#123) and (color: var(--x))")
+        == "selector(#123) and (color: var(--x))"
+    )
+
+    # Matcher performance guard (#156) holds for repeated ID selectors.
+    repeated_ids = "#id" * 30
+    assert canonicalize("<selector-list>", repeated_ids) == repeated_ids
+    assert (
+        canonicalize("<supports-condition>", f"selector({repeated_ids}) and (color: var(--x))")
+        == f"selector({repeated_ids}) and (color: var(--x))"
+    )
+
+    # Non-selector hash serialization and `<hex-color>` handling remain unchanged.
+    assert canonicalize("--x", "#123") == "#123"
+    assert canonicalize("--x", "#MyID") == "#MyID"
+    assert canonicalize("--x", r"#\31 23") == r"#\31 23"
+    assert canonicalize("<declaration-value>", "#123") == "#123"
+    assert canonicalize("<any-value>", "#123") == "#123"
+    assert canonicalize("<hex-color>", "#123") == "#123"
+    assert canonicalize("<hex-color>", "#AbC") == "#abc"
+    assert canonicalize("color", "#123456") == "#123456"
+    assert canonicalize("color", "#ABCDEF") == "#abcdef"
