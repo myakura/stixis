@@ -52,6 +52,7 @@ from stixis._syntax.serialize import (
     serialize_number,
     serialize_percentage,
     serialize_string,
+    serialize_unrestricted_ident,
     serialize_url,
 )
 from stixis._syntax.tokenizer import (
@@ -412,6 +413,9 @@ class _TokenMatcher:
 
         if not node.is_property and node.name == "<declaration>":
             return self._match_declaration_tokens(pos)
+
+        if not node.is_property and ascii_lower(node.name) == "<id-selector>":
+            return self._match_id_selector_token(pos)
 
         guard_key = (node.name, node.is_property, pos)
         if guard_key in self._active_refs:
@@ -859,6 +863,15 @@ class _TokenMatcher:
         )
         return [(n_toks, f"{name_s}: {val_s}")]
 
+    def _match_id_selector_token(self, pos: int) -> list[tuple[int, str]]:
+        """Match `<id-selector>` (`selectors-4` §6.2): `<hash-token>` with type flag `"id"`."""
+        if pos >= len(self.tokens):
+            return []
+        tok = self.tokens[pos]
+        if tok.kind == "hash" and tok.hash_type == "id" and tok.value:
+            return [(pos + 1, f"#{serialize_ident(tok.value)}")]
+        return []
+
     def _match_font_style_tokens(self, pos: int, *, is_descriptor: bool) -> list[tuple[int, str]]:
         if pos >= len(self.tokens) or self.tokens[pos].kind != "ident":
             return []
@@ -1228,6 +1241,13 @@ class _TokenMatcher:
                 and all(c in "0123456789abcdefABCDEF" for c in tok.value)
             ):
                 return [(pos + 1, f"#{tok.value.lower()}")]
+            return []
+
+        if kind == "<hash-token>":
+            if tok.kind == "hash" and tok.value:
+                if tok.hash_type == "id":
+                    return [(pos + 1, f"#{serialize_ident(tok.value)}")]
+                return [(pos + 1, f"#{serialize_unrestricted_ident(tok.value)}")]
             return []
 
         return []
@@ -2101,9 +2121,14 @@ def evaluate_canonicalize(
     ):
         raise StixisValidationError(target, syntax, css_text)
 
+    root_node = (
+        RefNode("<id-selector>")
+        if at_rule is None and ascii_lower(target) == "<id-selector>"
+        else node
+    )
     try:
         res = matcher.match_root(
-            node,
+            root_node,
             allow_css_wide=_is_property_target(target, at_rule),
             allowed_substitutions=allowed_substitutions,
         )

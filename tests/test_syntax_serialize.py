@@ -279,3 +279,35 @@ def test_format_token_sequence_preserve_whitespace_mode_and_token_boundaries() -
         out_toks = tokenize_css(rendered)
         assert [t.kind for t in out_toks] == [t.kind for t in tokenize_css(raw)]
         assert not any(t.ws_before for t in out_toks)
+
+    # Hash tokens keep their `id` vs `unrestricted` flag and selector whitespace across re-tokenization.
+    for raw, expected, expected_tokens in (
+        ("#MyID", "#MyID", [("hash", "MyID", "id", False)]),
+        (r"#\31 23", r"#\31 23", [("hash", "123", "id", False)]),
+        (
+            r"#\31 .a",
+            r"#\31 .a",
+            [
+                ("hash", "1", "id", False),
+                ("delim", ".", "unrestricted", False),
+                ("ident", "a", "unrestricted", False),
+            ],
+        ),
+        (
+            r"#\31  .a",
+            r"#\31  .a",
+            [
+                ("hash", "1", "id", False),
+                ("delim", ".", "unrestricted", True),
+                ("ident", "a", "unrestricted", False),
+            ],
+        ),
+        ("#123", "#123", [("hash", "123", "unrestricted", False)]),
+    ):
+        rendered = format_token_sequence(tokenize_css(raw), preserve_whitespace=True)
+        assert rendered == expected
+        assert [
+            (t.kind, t.value, t.hash_type, t.ws_before)
+            for t in tokenize_css(rendered)
+            if t.kind != "whitespace"
+        ] == expected_tokens

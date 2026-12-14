@@ -705,3 +705,46 @@ def test_substitution_contexts_across_properties_and_descriptors() -> None:
     for target in ("@function/result", "@property/initial-value"):
         for val in ("var(--x)", "env(foo)", "attr(data-v)", "first-valid(10px)", "inherit(--x)"):
             assert canonicalize(target, val) == val
+
+
+def test_serialize_value_id_selector_and_nested_targets() -> None:
+    """Issue #159: `serialize_value` enforces ID-hash rules on `<id-selector>` and nested targets without changing `<hex-color>`."""
+    assert serialize_value("<id-selector>", "#id") == "#id"
+    assert serialize_value("<id-selector>", "#MyID") == "#MyID"
+    assert serialize_value("<id-selector>", r"#\31 23") == r"#\31 23"
+    assert serialize_value("<id>", "#MyID") == "#MyID"
+    assert serialize_value("<element()>", "element(#MyID)") == "element(#MyID)"
+    assert serialize_value("background-image", "element(#MyID)") == "element(#MyID)"
+    assert serialize_value("<supports-selector-fn>", "selector(#id.a)") == "selector(#id.a)"
+    assert (
+        serialize_value("<supports-condition>", "selector(#id.a) and (color: var(--x))")
+        == "selector(#id.a) and (color: var(--x))"
+    )
+    assert (
+        serialize_value("<supports-condition>", "(color: var(--x)) and selector(#id .a)")
+        == "(color: var(--x)) and selector(#id .a)"
+    )
+
+    opts_all = SerializationOptions(min_engines=0)
+    assert serialize_value("nav-up", "#MyID", options=opts_all) == "#MyID"
+    assert serialize_value("nav-up", ("#MyID", "root"), options=opts_all) == "#MyID root"
+
+    for target, bad in (
+        ("<id-selector>", "#123"),
+        ("<id-selector>", 123),
+        ("<id-selector>", Keyword("#id")),
+        ("<id>", "#123"),
+        ("<element()>", "element(#123)"),
+        ("background-image", "element(#123)"),
+        ("<supports-selector-fn>", "selector(#123)"),
+    ):
+        with pytest.raises(StixisValidationError):
+            serialize_value(target, bad)
+
+    with pytest.raises(StixisValidationError):
+        serialize_value("nav-up", ("#123", "root"), options=opts_all)
+
+    # `<hex-color>` and color serialization remain unchanged.
+    assert serialize_value("<hex-color>", "#123") == "#123"
+    assert serialize_value("<hex-color>", "#AbC") == "#abc"
+    assert serialize_value("color", "#123456") == "#123456"
