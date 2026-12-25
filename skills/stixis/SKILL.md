@@ -83,7 +83,7 @@ from stixis import (
 * **`unicode-range` (`<urange>#`) vs singular `<urange>` and range compaction.**
   * `@font-face` `unicode_range=[0x3000, (0x3040, 0x309F)]`, `set[int]`, or `Sequence[int]` (`<urange>#`) formats as `"U+3000, U+3040-309F"`. Contiguous integers in a `set[int]`, `list[int]`, or `tuple[int, ...]` merge into ranges (`[0x3041, 0x3042, 0x3043]` formats as `"U+3041-3043"`). Pass `coalesce=True` to `format_urange` or `parse_urange` to sort and merge intervals across mixed sequences or raw CSS strings.
   * Singular `<urange>` / `<unicode-range-token>` targets accept one range (`"u+0041"`, code point `int` `0x41`, or `(0x3040, 0x309F)`) and reject comma-separated strings and multi-item containers with `StixisValidationError`.
-  * For multi-slice `@font-face` rules, call `compact_urange(sorted_target_cps, forbidden_sorted, max_gap=0x80)`. `forbidden_sorted` is the sorted list of code points present in later slices (`all_font_cps - current_slice_cps`), and `max_gap` is the maximum missing code point count (`cp - prev_end - 1 <= max_gap`). This bridges gaps up to `max_gap` without shadowing code points in later `@font-face` rules.
+  * For multi-slice `@font-face` rules, call `compact_urange(codepoints, forbidden, max_gap=0x80)`. `forbidden` is the iterable of code points present in later slices (`all_font_cps - current_slice_cps`), and `max_gap` is the maximum missing code point count (`cp - prev_end - 1 <= max_gap`). This bridges gaps up to `max_gap` without shadowing code points in later `@font-face` rules.
 
 ## PEP 750 `Template` (`t"..."`) usage
 

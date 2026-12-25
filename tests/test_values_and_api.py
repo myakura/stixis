@@ -266,15 +266,19 @@ def test_compact_urange_cascade_shadowing() -> None:
     target = [0x3041, 0x3042, 0x3045]
     assert compact_urange(target, [], max_gap=0x10) == "U+3041-3045"
     assert compact_urange(target, [0x3043], max_gap=0x10) == "U+3041-3042, U+3045"
+    assert (
+        compact_urange(codepoints=[0x3045, 0x3041, 0x3042], forbidden={0x3044, 0x3043}, max_gap=0x10)
+        == "U+3041-3042, U+3045"
+    )
 
     with pytest.raises(StixisValidationError):
         compact_urange([True])
     with pytest.raises(StixisValidationError):
         compact_urange([False])
     with pytest.raises(StixisValidationError):
-        compact_urange([0x3041, 0x3042], forbidden_sorted=[False])
+        compact_urange([0x3041, 0x3042], forbidden=[False])
     with pytest.raises(StixisValidationError):
-        compact_urange([0x3041, 0x3042], forbidden_sorted=cast(Any, ["bad"]))
+        compact_urange([0x3041, 0x3042], forbidden=cast(Any, ["bad"]))
     with pytest.raises(StixisValidationError):
         compact_urange([0x3041], max_gap=-1)
     with pytest.raises(StixisValidationError):
