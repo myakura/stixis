@@ -113,7 +113,6 @@ def test_value_wrappers_eager_validation_and_dimension_unit_formatting() -> None
     font_src_cls: Any = FontSrc
     for bad_kwargs in (
         {"url": 5},
-        {"url": ""},
         {"url": t"foo.woff2"},
         {"local": 5},
         {"local": ""},
@@ -131,6 +130,8 @@ def test_value_wrappers_eager_validation_and_dimension_unit_formatting() -> None
     ):
         with pytest.raises(StixisValidationError):
             font_src_cls(**bad_kwargs)
+    assert serialize_value("src", FontSrc(url=""), at_rule="@font-face") == 'url("")'
+    assert serialize_value("src", FontSrc(url=Url("")), at_rule="@font-face") == 'url("")'
     valid_src = FontSrc(
         url="foo.woff2",
         format=Keyword("woff2"),

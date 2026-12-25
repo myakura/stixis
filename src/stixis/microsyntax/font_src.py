@@ -70,11 +70,7 @@ class FontSrc:
             _serialize_local_font(self.local, target="src")
             return
 
-        if isinstance(self.url, str):
-            if not self.url:
-                raise StixisValidationError("src", "<font-src>", self.url)
-            serialize_url(self.url)
-        elif isinstance(self.url, Url):
+        if isinstance(self.url, (str, Url)):
             serialize_url(self.url)
         else:
             raise StixisValidationError("src", "<font-src>", self.url)
