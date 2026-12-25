@@ -93,7 +93,7 @@ Use Python 3.14+ `t"..."` templates for CSS comments (`CommentNode`, `comment=`,
 
 ## Presets (`SerializationOptions`)
 
-`SerializationOptions` validates all fields in `__post_init__` and raises `ValueError` on invalid `quote_char`, `font_face_stretch_alias`, boolean flags, `min_engines` outside `0..3` (or `bool`), or non-`frozenset[str]` `extra_properties`.
+`SerializationOptions` validates all fields in `__post_init__` and raises `StixisError` (a `ValueError` subclass) on invalid `quote_char`, `font_face_stretch_alias`, boolean flags, `min_engines` outside `0..3` (or `bool`), or non-`frozenset[str]` `extra_properties`.
 
 * `SerializationOptions()` (default): double quotes `"`, `<family-name>` always quoted, `font-width` descriptor name, unquoted `format(woff2)`, `min_engines=2`.
 * `SerializationOptions.cleome(min_engines=...)`: single quotes `'`, `@font-face` outputs `font-stretch` instead of `font-width`, and quotes `format('woff2')`.

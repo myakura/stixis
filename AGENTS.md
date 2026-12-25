@@ -28,7 +28,7 @@ Apply `Scope and principles` in [README.md](README.md) when triaging issues, sco
 
 * Keep `src/stixis/` on the Python 3.15+ standard library with zero runtime dependencies, and guard top-level execution with `if __name__ == "__main__":` in runnable `README.md` snippets.
 * Never edit `src/stixis/_generated/` or `tests/_generated/` by hand; declare grammar overrides, prose aliases, and `[support]` rules (`min_engines=2` default across Blink, Gecko, WebKit) in `codegen/spec_patches.toml` and rerun the generators.
-* Validate frozen AST and value dataclasses (`src/stixis/stylesheet.py`, `src/stixis/values.py`) eagerly on construction, raising `StixisError` subclasses (`ValueError` on `SerializationOptions`).
+* Validate frozen AST, value, and option dataclasses (`src/stixis/stylesheet.py`, `src/stixis/values.py`, `src/stixis/options.py`) eagerly on construction, raising `StixisError` (or its subclasses `StixisValidationError` / `StixisSyntaxError`).
 * `compact_urange` bridges `<urange>` gaps only when no code point in `forbidden` lies inside the gap, preventing glyph shadowing across `@font-face` slices.
 * Keep `src/stixis/cli.py` read-only and free of agent-detection environment variables, reporting errors on `stderr` without a traceback (`0` valid, `1` validation error, `2` usage error, `4` unknown target).
 * Place hand-written tests in the matching `tests/test_<layer>.py` module.

@@ -17,6 +17,7 @@ from stixis import (
     Px,
     RawDeclaration,
     SerializationOptions,
+    StixisError,
     StixisSyntaxError,
     StixisValidationError,
     StyleRule,
@@ -159,23 +160,26 @@ def test_value_wrapper_subclasses_accepted() -> None:
 
 def test_serialization_options_validates_fields_in_post_init() -> None:
     options_cls: Any = SerializationOptions
-    with pytest.raises(ValueError, match="quote_char"):
+    assert issubclass(StixisError, ValueError)
+    with pytest.raises(StixisError, match="quote_char"):
         options_cls(quote_char="x")
-    with pytest.raises(ValueError, match="quote_char"):
+    with pytest.raises(StixisError, match="quote_char"):
         options_cls(quote_char="")
-    with pytest.raises(ValueError, match="font_face_stretch_alias"):
+    with pytest.raises(StixisError, match="font_face_stretch_alias"):
         options_cls(font_face_stretch_alias="invalid")
-    with pytest.raises(ValueError, match="font_face_stretch_alias"):
+    with pytest.raises(StixisError, match="font_face_stretch_alias"):
         options_cls(font_face_stretch_alias="both")
-    with pytest.raises(ValueError, match="min_engines"):
+    with pytest.raises(StixisError, match="min_engines"):
         options_cls(min_engines="2")
-    with pytest.raises(ValueError, match="min_engines"):
+    with pytest.raises(StixisError, match="min_engines"):
         SerializationOptions(min_engines=True)
-    with pytest.raises(ValueError, match="min_engines"):
+    with pytest.raises(StixisError, match="min_engines"):
         SerializationOptions(min_engines=-1)
-    with pytest.raises(ValueError, match="min_engines"):
+    with pytest.raises(StixisError, match="min_engines"):
         SerializationOptions(min_engines=4)
-    with pytest.raises(ValueError, match="extra_properties"):
+    with pytest.raises(StixisError, match="always_quote_family_name"):
+        options_cls(always_quote_family_name=1)
+    with pytest.raises(StixisError, match="extra_properties"):
         options_cls(extra_properties={"width"})
 
 
