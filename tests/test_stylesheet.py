@@ -586,3 +586,19 @@ def test_rules_sequences_and_dumps_reject_str_and_bare_template() -> None:
 
     assert dumps(StyleSheet([t"section"])) == "/* section */\n"
     assert dumps([t"section"]) == "/* section */\n"
+
+
+def test_ast_node_optional_fields_are_keyword_only() -> None:
+    at_cls: Any = AtRule
+    style_cls: Any = StyleRule
+    comment_cls: Any = CommentNode
+    sheet_cls: Any = StyleSheet
+
+    with pytest.raises(TypeError):
+        at_cls("@media", "(min-width: 1px)", None, [])
+    with pytest.raises(TypeError):
+        style_cls("a", {"color": "red"}, [])
+    with pytest.raises(TypeError):
+        comment_cls("hi", True)
+    with pytest.raises(TypeError):
+        sheet_cls([], "header")

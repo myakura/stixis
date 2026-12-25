@@ -151,8 +151,8 @@ class CommentNode:
     """A standalone CSS comment (`/* ... */`) validated against comment-close injection."""
 
     text: str | Template = field(compare=False)
-    leading_newline: bool = False
-    options: SerializationOptions | None = None
+    leading_newline: bool = field(default=False, kw_only=True)
+    options: SerializationOptions | None = field(default=None, kw_only=True)
     _text_key: Any = field(init=False, repr=False)
     _effective_options: SerializationOptions = field(init=False, repr=False)
     _has_leading_nl: bool = field(init=False, repr=False)
@@ -601,9 +601,9 @@ class StyleRule:
 
     selector: str | Sequence[str]
     declarations: Mapping[str, Any] | Sequence[tuple[str, Any] | RawDeclaration] = ()
-    rules: tuple[Rule, ...] = ()
-    comment: str | Template | None = field(default=None, compare=False)
-    options: SerializationOptions | None = None
+    rules: tuple[Rule, ...] = field(default=(), kw_only=True)
+    comment: str | Template | None = field(default=None, compare=False, kw_only=True)
+    options: SerializationOptions | None = field(default=None, kw_only=True)
     _comment_key: Any = field(init=False, repr=False)
     _effective_options: SerializationOptions = field(init=False, repr=False)
     _selector_str: str = field(init=False, repr=False)
@@ -616,6 +616,7 @@ class StyleRule:
             self,
             selector: str | Sequence[str],
             declarations: Mapping[str, Any] | Sequence[tuple[str, Any] | RawDeclaration] = (),
+            *,
             rules: Sequence[Rule | Template] = (),
             comment: str | Template | None = None,
             options: SerializationOptions | None = None,
@@ -716,11 +717,13 @@ class AtRule:
 
     name: str
     prelude: Any = None
-    descriptors: Mapping[str, Any] | Sequence[tuple[str, Any] | RawDeclaration] | None = None
-    rules: tuple[Rule, ...] = ()
-    comment: str | Template | None = field(default=None, compare=False)
-    statement: bool = False
-    options: SerializationOptions | None = None
+    descriptors: Mapping[str, Any] | Sequence[tuple[str, Any] | RawDeclaration] | None = field(
+        default=None, kw_only=True
+    )
+    rules: tuple[Rule, ...] = field(default=(), kw_only=True)
+    comment: str | Template | None = field(default=None, compare=False, kw_only=True)
+    statement: bool = field(default=False, kw_only=True)
+    options: SerializationOptions | None = field(default=None, kw_only=True)
     _comment_key: Any = field(init=False, repr=False)
     _effective_options: SerializationOptions = field(init=False, repr=False)
     _at_name: str = field(init=False, repr=False)
@@ -734,6 +737,7 @@ class AtRule:
             self,
             name: str,
             prelude: Any = None,
+            *,
             descriptors: Mapping[str, Any]
             | Sequence[tuple[str, Any] | RawDeclaration]
             | None = None,
@@ -928,8 +932,8 @@ class StyleSheet:
     """An immutable CSS stylesheet composed of validated `Rule` nodes and an optional header comment."""
 
     rules: tuple[Rule, ...]
-    header_comment: str | Template | None = field(default=None, compare=False)
-    options: SerializationOptions | None = None
+    header_comment: str | Template | None = field(default=None, compare=False, kw_only=True)
+    options: SerializationOptions | None = field(default=None, kw_only=True)
     _header_key: Any = field(init=False, repr=False)
     _effective_options: SerializationOptions = field(init=False, repr=False)
     _header_str: str | None = field(init=False, repr=False)
@@ -939,6 +943,7 @@ class StyleSheet:
         def __init__(
             self,
             rules: Sequence[Rule | Template],
+            *,
             header_comment: str | Template | None = None,
             options: SerializationOptions | None = None,
         ) -> None: ...
