@@ -107,9 +107,39 @@ def test_value_wrappers_eager_validation_and_dimension_unit_formatting() -> None
     for tech in get_args(FontTechKeyword.__value__):
         assert canonicalize("<font-tech>", tech) == tech.lower()
     with pytest.raises(StixisValidationError):
-        FontFace(font_family="Inter", src=[FontSrc(url="foo.ttf", tech="unknown-tech")])
+        FontSrc(url="foo.ttf", tech="unknown-tech")
     with pytest.raises(StixisValidationError):
         canonicalize("<font-tech>", "unknown-tech")
+
+    font_src_cls: Any = FontSrc
+    for bad_kwargs in (
+        {"url": 5},
+        {"url": ""},
+        {"url": t"foo.woff2"},
+        {"local": 5},
+        {"local": ""},
+        {"url": "foo.woff2", "format": "bogus"},
+        {"url": "foo.woff2", "format": ""},
+        {"url": "foo.woff2", "format": 123},
+        {"url": "foo.woff2", "tech": "bogus"},
+        {"url": "foo.woff2", "tech": ()},
+        {"url": "foo.woff2", "tech": ["variations", 5]},
+        {"url": "foo.woff2", "tech": b"variations"},
+        {"local": "Inter", "format": "woff2"},
+        {"local": "Inter", "tech": "variations"},
+        {},
+        {"url": "foo.woff2", "local": "Inter"},
+    ):
+        with pytest.raises(StixisValidationError):
+            font_src_cls(**bad_kwargs)
+    valid_src = FontSrc(
+        url="foo.woff2",
+        format=Keyword("woff2"),
+        tech=["variations", Keyword("color-COLRv1")],
+    )
+    assert valid_src.tech == ("variations", Keyword("color-COLRv1"))
+    assert hash(valid_src) == hash(valid_src)
+    assert FontSrc(local="Inter").local == "Inter"
 
 
 def test_value_wrapper_subclasses_accepted() -> None:
