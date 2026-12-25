@@ -851,18 +851,28 @@ type Rule = StyleRule | AtRule | CommentNode
 
 
 def _validate_child_rules(
-    rules: Iterable[Rule | str | Template],
+    rules: Iterable[Rule | Template],
     *,
     options: SerializationOptions | None = None,
 ) -> tuple[Rule, ...]:
+    if isinstance(rules, (str, bytes, Mapping, Template)) or not isinstance(rules, Iterable):
+        raise StixisValidationError(
+            "rules",
+            "Iterable[StyleRule | AtRule | CommentNode | Template]",
+            rules,
+        )
     out: list[Rule] = []
     for r in rules:
         if isinstance(r, (StyleRule, AtRule, CommentNode)):
             out.append(r)
-        elif isinstance(r, (str, Template)):
+        elif isinstance(r, Template):
             out.append(CommentNode(r, options=options))
         else:
-            raise StixisValidationError("rules", "StyleRule | AtRule | CommentNode", r)
+            raise StixisValidationError(
+                "rules",
+                "StyleRule | AtRule | CommentNode | Template",
+                r,
+            )
     return tuple(out)
 
 
@@ -965,7 +975,9 @@ def dumps(
         return node_or_nodes.format(minify=minify, options=options)
     if isinstance(node_or_nodes, (StyleRule, AtRule, CommentNode)):
         return node_or_nodes.format(minify=minify, indent=0, options=options)
-    if isinstance(node_or_nodes, Iterable) and not isinstance(node_or_nodes, (str, bytes, Mapping)):
+    if isinstance(node_or_nodes, Iterable) and not isinstance(
+        node_or_nodes, (str, bytes, Mapping, Template)
+    ):
         sheet = StyleSheet(tuple(node_or_nodes), options=options)
         return sheet.format(minify=minify, options=options)
     raise StixisValidationError("dumps", "Rule | StyleSheet | Iterable[Rule]", node_or_nodes)

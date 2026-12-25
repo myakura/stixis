@@ -562,3 +562,27 @@ def test_at_rule_statement_rejects_descriptors_and_rules() -> None:
         AtRule("@layer", "base", descriptors={}, statement=True)
     with pytest.raises(StixisValidationError):
         AtRule("@layer", "base", statement=1)  # ty: ignore[invalid-argument-type]
+
+
+def test_rules_sequences_and_dumps_reject_str_and_bare_template() -> None:
+    for bad_rules in (
+        "a{}",
+        "",
+        ["a{color:red}"],
+        b"a{}",
+        {"a": "b"},
+        t"bare comment",
+        t"",
+    ):
+        bad: Any = bad_rules
+        with pytest.raises(StixisValidationError):
+            StyleSheet(bad)
+        with pytest.raises(StixisValidationError):
+            StyleRule("a", {"color": "red"}, rules=bad)
+        with pytest.raises(StixisValidationError):
+            AtRule("@media", "screen", rules=bad)
+        with pytest.raises(StixisValidationError):
+            dumps(bad)
+
+    assert dumps(StyleSheet([t"section"])) == "/* section */\n"
+    assert dumps([t"section"]) == "/* section */\n"
