@@ -134,15 +134,11 @@ def _comment_equality_key(comment: str | Template | None) -> Any:
         if isinstance(item, str):
             parts.append(("lit", item))
         elif isinstance(item, Interpolation):
-            val = convert(item.value, item.conversion)
-            if not item.format_spec and (
-                (isinstance(val, Url) and type(val).__str__ is Url.__str__)
-                or (isinstance(val, LocalFont) and type(val).__str__ is LocalFont.__str__)
-            ):
+            val = item.value
+            if isinstance(val, (Url, LocalFont)):
                 parts.append((type(val).__name__, val))
             else:
-                text = format(val, item.format_spec) if item.format_spec else str(val)
-                parts.append(("val", text))
+                parts.append(("val", val))
     return ("template", tuple(parts))
 
 
@@ -264,13 +260,12 @@ class _FrozenList(Sequence[Any]):
 
 def _freeze_interpolation(item: Interpolation) -> Interpolation:
     val = item.value
-    if not isinstance(val, bool) and isinstance(val, (int, float, str)):
-        return item
     if (
         item.conversion is None
         and not item.format_spec
         and (
-            (isinstance(val, Url) and type(val).__str__ is Url.__str__)
+            type(val) is str
+            or (isinstance(val, Url) and type(val).__str__ is Url.__str__)
             or (isinstance(val, LocalFont) and type(val).__str__ is LocalFont.__str__)
         )
     ):

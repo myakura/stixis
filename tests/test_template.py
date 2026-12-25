@@ -1,5 +1,7 @@
 """Unit tests for comment-only PEP 750 Template rendering and CSS-position rejection."""
 
+from typing import Self
+
 import pytest
 
 from stixis import (
@@ -187,6 +189,40 @@ def test_comment_template_evaluates_interpolations_once_before_rendering() -> No
     cleome_sheet = o_sheet.format(options=cleome)
     assert "/* once-hdr url('b.woff2') */" in cleome_sheet
     assert "/* once-top */" in cleome_sheet
+
+    class OneShotInt(int):
+        calls: int
+
+        def __new__(cls, value: int) -> Self:
+            obj = super().__new__(cls, value)
+            obj.calls = 0
+            return obj
+
+        def __format__(self, spec: str) -> str:
+            self.calls += 1
+            if self.calls > 1:
+                raise RuntimeError("formatted more than once")
+            return f"{int(self)}:{spec}"
+
+    class OneShotStrSub(str):
+        calls: int
+
+        def __new__(cls, value: str) -> Self:
+            obj = super().__new__(cls, value)
+            obj.calls = 0
+            return obj
+
+        def __str__(self) -> str:
+            self.calls += 1
+            if self.calls > 1:
+                raise RuntimeError("stringified more than once")
+            return super().__str__()
+
+    one_int = OneShotInt(7)
+    one_str = OneShotStrSub("once")
+    sub_node = CommentNode(t"{one_int:d} {one_str}")
+    assert str(sub_node) == "/* 7:d once */"
+    assert sub_node == CommentNode(t"{'7:d'} {'once'}")
 
 
 def test_css_syntax_positions_reject_template_including_pr116_edge_cases() -> None:
