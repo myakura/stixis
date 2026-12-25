@@ -25,7 +25,6 @@ from stixis import (
     compact_urange,
     dumps,
     generic,
-    serialize,
     serialize_value,
 )
 from stixis.cli import (
@@ -37,8 +36,7 @@ from stixis.cli import (
 )
 
 
-def test_top_level_aliases_and_exports() -> None:
-    assert serialize is dumps
+def test_top_level_dumps_and_str_formatting() -> None:
     rule = StyleRule("body", {"margin": 0, "font_family": ["Inter", generic("sans-serif")]})
     expected = 'body {\n  margin: 0px;\n  font-family: "Inter", sans-serif;\n}'
     assert dumps(rule) == expected

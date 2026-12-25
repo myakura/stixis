@@ -46,7 +46,6 @@ __all__ = [
     "StyleRule",
     "StyleSheet",
     "dumps",
-    "serialize",
     "serialize_declarations",
 ]
 
@@ -1011,6 +1010,3 @@ def dumps(
         sheet = StyleSheet(tuple(node_or_nodes), options=options)
         return sheet.format(minify=minify, options=options)
     raise StixisValidationError("dumps", "Rule | StyleSheet | Iterable[Rule]", node_or_nodes)
-
-
-serialize = dumps

@@ -43,14 +43,13 @@ from stixis import (
     generic,
     parse_urange,
     parse_urange_codepoints,
-    serialize,
     serialize_declarations,
     serialize_value,
     using_options,
 )
 ```
 
-* `dumps(node_or_nodes, *, minify: bool = False, options: SerializationOptions | None = None) -> str` (alias: `serialize`): Render a `StyleSheet`, a single `Rule`, or an iterable of `Rule` nodes.
+* `dumps(node_or_nodes, *, minify: bool = False, options: SerializationOptions | None = None) -> str`: Render a `StyleSheet`, a single `Rule`, or an iterable of `Rule` nodes.
 * `FontFace(descriptors=None, *, comment=None, options=None, **kw_descriptors) -> AtRule`: Typed `@font-face` constructor backed by `FontFaceDescriptors` (`TypedDict`). Accepts `snake_case` keyword arguments (`font_family`, `font_style`, `font_weight`, `font_width`, `font_display`, `src`, `unicode_range`, `size_adjust`, `ascent_override`, `descent_override`, `line_gap_override`, `font_feature_settings`, `font_variation_settings`).
 * `StyleRule(selector, declarations=(), *, rules=(), comment=None, options=None)`: Frozen style rule node. Normalizes `declarations` into an immutable `tuple[tuple[str, Any] | RawDeclaration, ...]`, `rules` into `tuple[Rule, ...]`, and sequence `selector` into `tuple[str, ...]` in `__post_init__` so nodes are hashable and isolated from later caller mutations.
 * `AtRule(name, prelude=None, *, descriptors=None, rules=(), comment=None, statement=False, options=None)`: Frozen `@` rule node. Normalizes `descriptors` (when provided) into `tuple[tuple[str, Any] | RawDeclaration, ...]`, `rules` into `tuple[Rule, ...]`, and mutable `prelude` containers into immutable `Sequence` / `Mapping` snapshots in `__post_init__`. Block descriptors are validated for descriptor-bearing at-rules (`@font-face`, `@font-palette-values`, `@property`, `@counter-style`, `@color-profile`, `@page`, `@view-transition`, `@function`); `@media` and `@container` prelude query features (`hover`, `inline-size`, etc.) are not accepted as block descriptors.

@@ -28,7 +28,6 @@ from stixis.stylesheet import (
     StyleRule,
     StyleSheet,
     dumps,
-    serialize,
     serialize_declarations,
 )
 from stixis.values import (
@@ -86,7 +85,6 @@ __all__ = [
     "generic",
     "parse_urange",
     "parse_urange_codepoints",
-    "serialize",
     "serialize_declarations",
     "serialize_value",
     "using_options",
