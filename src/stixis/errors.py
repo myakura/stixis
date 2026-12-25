@@ -31,8 +31,18 @@ class StixisValidationError(StixisError):
             )
         super().__init__(message)
 
-    def __reduce__(self) -> tuple[type[StixisValidationError], tuple[str, str, Any, str]]:
-        return (
-            type(self),
-            (self.target, self.expected_syntax, self.invalid_value, str(self)),
-        )
+    def __reduce__(
+        self,
+    ) -> (
+        tuple[type[StixisValidationError], tuple[str, str, Any, str]]
+        | tuple[type[StixisValidationError], tuple[str, str, Any, str], dict[str, Any]]
+    ):
+        args = (self.target, self.expected_syntax, self.invalid_value, str(self))
+        state = {
+            k: v
+            for k, v in self.__dict__.items()
+            if k not in ("target", "expected_syntax", "invalid_value")
+        }
+        if state:
+            return (type(self), args, state)
+        return (type(self), args)

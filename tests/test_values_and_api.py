@@ -769,7 +769,9 @@ def test_stixis_validation_error_pickle_roundtrip() -> None:
 
     default_err = StixisValidationError("font-weight", "<number [1,1000]>", 2000)
     custom_err = StixisValidationError("comment", "/* ... */", "bad */", "custom message")
-    for err in (default_err, custom_err):
+    noted_err = StixisValidationError("color", "<color>", "bogus")
+    noted_err.add_note("file.css:2")
+    for err in (default_err, custom_err, noted_err):
         for proto in range(pickle.HIGHEST_PROTOCOL + 1):
             restored = pickle.loads(pickle.dumps(err, protocol=proto))
             assert type(restored) is StixisValidationError
@@ -777,3 +779,4 @@ def test_stixis_validation_error_pickle_roundtrip() -> None:
             assert restored.expected_syntax == err.expected_syntax
             assert restored.invalid_value == err.invalid_value
             assert str(restored) == str(err)
+            assert getattr(restored, "__notes__", None) == getattr(err, "__notes__", None)
