@@ -1,5 +1,7 @@
 """Unit tests for comment-only PEP 750 Template rendering and CSS-position rejection."""
 
+from typing import Self
+
 import pytest
 
 from stixis import (
@@ -188,6 +190,40 @@ def test_comment_template_evaluates_interpolations_once_before_rendering() -> No
     assert "/* once-hdr url('b.woff2') */" in cleome_sheet
     assert "/* once-top */" in cleome_sheet
 
+    class OneShotInt(int):
+        calls: int
+
+        def __new__(cls, value: int) -> Self:
+            obj = super().__new__(cls, value)
+            obj.calls = 0
+            return obj
+
+        def __format__(self, spec: str) -> str:
+            self.calls += 1
+            if self.calls > 1:
+                raise RuntimeError("formatted more than once")
+            return f"{int(self)}:{spec}"
+
+    class OneShotStrSub(str):
+        calls: int
+
+        def __new__(cls, value: str) -> Self:
+            obj = super().__new__(cls, value)
+            obj.calls = 0
+            return obj
+
+        def __str__(self) -> str:
+            self.calls += 1
+            if self.calls > 1:
+                raise RuntimeError("stringified more than once")
+            return super().__str__()
+
+    one_int = OneShotInt(7)
+    one_str = OneShotStrSub("once")
+    sub_node = CommentNode(t"{one_int:d} {one_str}")
+    assert str(sub_node) == "/* 7:d once */"
+    assert sub_node == CommentNode(t"{'7:d'} {'once'}")
+
 
 def test_css_syntax_positions_reject_template_including_pr116_edge_cases() -> None:
     payload = '"], body /*'
@@ -250,8 +286,20 @@ def test_css_syntax_positions_reject_template_including_pr116_edge_cases() -> No
         )
     with pytest.raises(StixisValidationError):
         FontFace(font_family="Inter", src=[t"url(/fonts/{slug}.woff2)"])
+
+    class NeverFormat:
+        def __str__(self) -> str:
+            raise AssertionError("should not stringify rejected Template")
+
+        def __format__(self, spec: str) -> str:
+            raise AssertionError("should not format rejected Template")
+
     with pytest.raises(StixisValidationError):
         RawDeclaration("--t", t"url({'a.woff2'})")
+    with pytest.raises(StixisValidationError):
+        RawDeclaration("--t", t"{1:q}")
+    with pytest.raises(StixisValidationError):
+        RawDeclaration("--t", t"{NeverFormat():x}")
     with pytest.raises(StixisValidationError):
         StyleRule(":root", {"--t": t"{Url('b.woff2')}"})
     with pytest.raises(StixisValidationError):
@@ -268,3 +316,44 @@ def test_css_syntax_positions_reject_template_including_pr116_edge_cases() -> No
         AtRule("@property", t"--{name}", descriptors={"syntax": '"*"', "inherits": "false"})
     with pytest.raises(StixisValidationError):
         AtRule("@layer", [t"base"])
+
+
+def test_template_comment_nodes_compare_and_hash_by_structure() -> None:
+    a, b = "latin", "latin"
+    c1 = CommentNode(t"slice {a}")
+    c2 = CommentNode(t"slice {b}")
+    assert c1 == c2
+    assert hash(c1) == hash(c2)
+
+    assert CommentNode(t"{1}") == CommentNode(t"{'1'}")
+    assert hash(CommentNode(t"{1}")) == hash(CommentNode(t"{'1'}"))
+    assert CommentNode(t"{1}") != CommentNode(t"{1.0}")
+
+    u1 = CommentNode(t"ref {Url('a.woff2')} {LocalFont('Inter')}")
+    u2 = CommentNode(t"ref {Url('a.woff2')} {LocalFont('Inter')}")
+    u_str = CommentNode('ref url("a.woff2") local("Inter")')
+    u_interp_str = CommentNode(t"ref {'url("a.woff2")'} {'local("Inter")'}")
+    assert u1 == u2
+    assert hash(u1) == hash(u2)
+    assert u1 != u_str
+    assert u1 != u_interp_str
+    h_before = hash(u1)
+    assert u1.format(options=SerializationOptions.cleome()) == (
+        "/* ref url('a.woff2') local('Inter') */"
+    )
+    assert hash(u1) == h_before
+
+    r1 = StyleRule("a", {"color": "red"}, comment=t"rule {a}")
+    r2 = StyleRule("a", {"color": "red"}, comment=t"rule {b}")
+    assert r1 == r2
+    assert hash(r1) == hash(r2)
+
+    f1 = FontFace(font_family="Inter", comment=t"face {a}")
+    f2 = FontFace(font_family="Inter", comment=t"face {b}")
+    assert f1 == f2
+    assert hash(f1) == hash(f2)
+
+    s1 = StyleSheet([r1, f1, t"item {a}"], header_comment=t"hdr {a}")
+    s2 = StyleSheet([r2, f2, t"item {b}"], header_comment=t"hdr {b}")
+    assert s1 == s2
+    assert hash(s1) == hash(s2)

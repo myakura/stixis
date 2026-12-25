@@ -51,8 +51,8 @@ if __name__ == "__main__":
     size_kb = 18.4
 
     urange = compact_urange(
-        sorted_target_cps=[0x3000, 0x3041, 0x3042, 0x3044],
-        forbidden_sorted=[0x3043],
+        codepoints=[0x3000, 0x3041, 0x3042, 0x3044],
+        forbidden=[0x3043],
         max_gap=0x80,
     )
 

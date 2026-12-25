@@ -46,7 +46,6 @@ __all__ = [
     "StyleRule",
     "StyleSheet",
     "dumps",
-    "serialize",
     "serialize_declarations",
 ]
 
@@ -100,6 +99,13 @@ class RawDeclaration:
     def __post_init__(self) -> None:
         opts = current_options()
         norm = normalize_identifier_key(self.property)
+        if _contains_template(self.value):
+            raise StixisValidationError(
+                norm,
+                "<declaration-value>",
+                self.value,
+                "PEP 750 Template is only supported in CSS comments",
+            )
         frozen_raw = _freeze_value(self.value)
         rendered = _render_raw_declaration_value(norm, frozen_raw, options=opts)
         object.__setattr__(self, "property", norm)
@@ -125,13 +131,32 @@ def _has_leading_newline(comment: str | Template) -> bool:
     return False
 
 
+def _comment_equality_key(comment: str | Template | None) -> Any:
+    if comment is None:
+        return None
+    if isinstance(comment, str):
+        return ("str", comment)
+    parts: list[Any] = []
+    for item in comment:
+        if isinstance(item, str):
+            parts.append(("lit", item))
+        elif isinstance(item, Interpolation):
+            val = item.value
+            if isinstance(val, (Url, LocalFont)):
+                parts.append((type(val).__name__, val))
+            else:
+                parts.append(("val", val))
+    return ("template", tuple(parts))
+
+
 @dataclass(frozen=True, slots=True)
 class CommentNode:
     """A standalone CSS comment (`/* ... */`) validated against comment-close injection."""
 
-    text: str | Template
-    leading_newline: bool = False
-    options: SerializationOptions | None = None
+    text: str | Template = field(compare=False)
+    leading_newline: bool = field(default=False, kw_only=True)
+    options: SerializationOptions | None = field(default=None, kw_only=True)
+    _text_key: Any = field(init=False, repr=False)
     _effective_options: SerializationOptions = field(init=False, repr=False)
     _has_leading_nl: bool = field(init=False, repr=False)
     _rendered: str = field(init=False, repr=False)
@@ -142,6 +167,7 @@ class CommentNode:
         has_nl = bool(self.leading_newline) or _has_leading_newline(frozen_text)
         rendered = _validate_and_render_comment(frozen_text, options=opts)
         object.__setattr__(self, "text", frozen_text)
+        object.__setattr__(self, "_text_key", _comment_equality_key(frozen_text))
         object.__setattr__(self, "_effective_options", opts)
         object.__setattr__(self, "_has_leading_nl", has_nl)
         object.__setattr__(self, "_rendered", rendered)
@@ -241,13 +267,12 @@ class _FrozenList(Sequence[Any]):
 
 def _freeze_interpolation(item: Interpolation) -> Interpolation:
     val = item.value
-    if not isinstance(val, bool) and isinstance(val, (int, float, str)):
-        return item
     if (
         item.conversion is None
         and not item.format_spec
         and (
-            (isinstance(val, Url) and type(val).__str__ is Url.__str__)
+            type(val) is str
+            or (isinstance(val, Url) and type(val).__str__ is Url.__str__)
             or (isinstance(val, LocalFont) and type(val).__str__ is LocalFont.__str__)
         )
     ):
@@ -578,9 +603,10 @@ class StyleRule:
 
     selector: str | Sequence[str]
     declarations: Mapping[str, Any] | Sequence[tuple[str, Any] | RawDeclaration] = ()
-    rules: tuple[Rule, ...] = ()
-    comment: str | Template | None = None
-    options: SerializationOptions | None = None
+    rules: tuple[Rule, ...] = field(default=(), kw_only=True)
+    comment: str | Template | None = field(default=None, compare=False, kw_only=True)
+    options: SerializationOptions | None = field(default=None, kw_only=True)
+    _comment_key: Any = field(init=False, repr=False)
     _effective_options: SerializationOptions = field(init=False, repr=False)
     _selector_str: str = field(init=False, repr=False)
     _decl_pairs: tuple[tuple[str, str], ...] = field(init=False, repr=False)
@@ -592,6 +618,7 @@ class StyleRule:
             self,
             selector: str | Sequence[str],
             declarations: Mapping[str, Any] | Sequence[tuple[str, Any] | RawDeclaration] = (),
+            *,
             rules: Sequence[Rule | Template] = (),
             comment: str | Template | None = None,
             options: SerializationOptions | None = None,
@@ -623,6 +650,7 @@ class StyleRule:
         object.__setattr__(self, "declarations", frozen_decls)
         object.__setattr__(self, "rules", rules_t)
         object.__setattr__(self, "comment", frozen_comm)
+        object.__setattr__(self, "_comment_key", _comment_equality_key(frozen_comm))
         object.__setattr__(self, "_effective_options", opts)
         object.__setattr__(self, "_selector_str", sel_s)
         object.__setattr__(self, "_decl_pairs", decls)
@@ -691,11 +719,14 @@ class AtRule:
 
     name: str
     prelude: Any = None
-    descriptors: Mapping[str, Any] | Sequence[tuple[str, Any] | RawDeclaration] | None = None
-    rules: tuple[Rule, ...] = ()
-    comment: str | Template | None = None
-    statement: bool = False
-    options: SerializationOptions | None = None
+    descriptors: Mapping[str, Any] | Sequence[tuple[str, Any] | RawDeclaration] | None = field(
+        default=None, kw_only=True
+    )
+    rules: tuple[Rule, ...] = field(default=(), kw_only=True)
+    comment: str | Template | None = field(default=None, compare=False, kw_only=True)
+    statement: bool = field(default=False, kw_only=True)
+    options: SerializationOptions | None = field(default=None, kw_only=True)
+    _comment_key: Any = field(init=False, repr=False)
     _effective_options: SerializationOptions = field(init=False, repr=False)
     _at_name: str = field(init=False, repr=False)
     _prelude_str: str = field(init=False, repr=False)
@@ -708,6 +739,7 @@ class AtRule:
             self,
             name: str,
             prelude: Any = None,
+            *,
             descriptors: Mapping[str, Any]
             | Sequence[tuple[str, Any] | RawDeclaration]
             | None = None,
@@ -744,6 +776,15 @@ class AtRule:
             raw_override_options=active_or_explicit_options(self.options),
         )
         rules_t = _validate_child_rules(self.rules, options=opts)
+        if type(self.statement) is not bool:
+            raise StixisValidationError("statement", "bool", self.statement)
+        if self.statement and (self.descriptors is not None or bool(rules_t)):
+            raise StixisValidationError(
+                at_name,
+                "statement at-rule without descriptors or child rules",
+                _freeze_declarations(self.descriptors) if self.descriptors is not None else rules_t,
+                f"{at_name} with statement=True cannot include descriptors or child rules",
+            )
         frozen_comm = (
             _freeze_value(self.comment) if isinstance(self.comment, Template) else self.comment
         )
@@ -758,6 +799,7 @@ class AtRule:
         object.__setattr__(self, "descriptors", frozen_decls)
         object.__setattr__(self, "rules", rules_t)
         object.__setattr__(self, "comment", frozen_comm)
+        object.__setattr__(self, "_comment_key", _comment_equality_key(frozen_comm))
         object.__setattr__(self, "_effective_options", opts)
         object.__setattr__(self, "_at_name", at_name)
         object.__setattr__(self, "_prelude_str", prelude_s)
@@ -840,18 +882,28 @@ type Rule = StyleRule | AtRule | CommentNode
 
 
 def _validate_child_rules(
-    rules: Iterable[Rule | str | Template],
+    rules: Iterable[Rule | Template],
     *,
     options: SerializationOptions | None = None,
 ) -> tuple[Rule, ...]:
+    if isinstance(rules, (str, bytes, Mapping, Template)) or not isinstance(rules, Iterable):
+        raise StixisValidationError(
+            "rules",
+            "Iterable[StyleRule | AtRule | CommentNode | Template]",
+            rules,
+        )
     out: list[Rule] = []
     for r in rules:
         if isinstance(r, (StyleRule, AtRule, CommentNode)):
             out.append(r)
-        elif isinstance(r, (str, Template)):
+        elif isinstance(r, Template):
             out.append(CommentNode(r, options=options))
         else:
-            raise StixisValidationError("rules", "StyleRule | AtRule | CommentNode", r)
+            raise StixisValidationError(
+                "rules",
+                "StyleRule | AtRule | CommentNode | Template",
+                r,
+            )
     return tuple(out)
 
 
@@ -880,8 +932,9 @@ class StyleSheet:
     """An immutable CSS stylesheet composed of validated `Rule` nodes and an optional header comment."""
 
     rules: tuple[Rule, ...]
-    header_comment: str | Template | None = None
-    options: SerializationOptions | None = None
+    header_comment: str | Template | None = field(default=None, compare=False, kw_only=True)
+    options: SerializationOptions | None = field(default=None, kw_only=True)
+    _header_key: Any = field(init=False, repr=False)
     _effective_options: SerializationOptions = field(init=False, repr=False)
     _header_str: str | None = field(init=False, repr=False)
 
@@ -890,6 +943,7 @@ class StyleSheet:
         def __init__(
             self,
             rules: Sequence[Rule | Template],
+            *,
             header_comment: str | Template | None = None,
             options: SerializationOptions | None = None,
         ) -> None: ...
@@ -909,6 +963,7 @@ class StyleSheet:
         )
         object.__setattr__(self, "rules", rules_t)
         object.__setattr__(self, "header_comment", frozen_hdr)
+        object.__setattr__(self, "_header_key", _comment_equality_key(frozen_hdr))
         object.__setattr__(self, "_effective_options", opts)
         object.__setattr__(self, "_header_str", hdr_s)
 
@@ -954,10 +1009,9 @@ def dumps(
         return node_or_nodes.format(minify=minify, options=options)
     if isinstance(node_or_nodes, (StyleRule, AtRule, CommentNode)):
         return node_or_nodes.format(minify=minify, indent=0, options=options)
-    if isinstance(node_or_nodes, Iterable) and not isinstance(node_or_nodes, (str, bytes, Mapping)):
+    if isinstance(node_or_nodes, Iterable) and not isinstance(
+        node_or_nodes, (str, bytes, Mapping, Template)
+    ):
         sheet = StyleSheet(tuple(node_or_nodes), options=options)
         return sheet.format(minify=minify, options=options)
     raise StixisValidationError("dumps", "Rule | StyleSheet | Iterable[Rule]", node_or_nodes)
-
-
-serialize = dumps

@@ -548,3 +548,57 @@ def test_stylesheet_substitution_context_rules() -> None:
         descriptors={"syntax": '"*"', "inherits": "false", "initial-value": "var(--y)"},
     )
     assert "initial-value: var(--y);" in str(prop_rule)
+
+
+def test_at_rule_statement_rejects_descriptors_and_rules() -> None:
+    assert str(AtRule("@import", '"theme.css"', statement=True)) == '@import "theme.css";'
+    assert str(AtRule("@layer", ["reset", "base"], statement=True)) == "@layer reset, base;"
+
+    with pytest.raises(StixisValidationError, match="statement=True"):
+        AtRule("@media", "print", rules=[StyleRule("body", {"color": "red"})], statement=True)
+    with pytest.raises(StixisValidationError, match="statement=True"):
+        AtRule("@font-face", descriptors={"font-family": "Inter"}, statement=True)
+    with pytest.raises(StixisValidationError, match="statement=True"):
+        AtRule("@layer", "base", descriptors={}, statement=True)
+    with pytest.raises(StixisValidationError):
+        AtRule("@layer", "base", statement=1)  # ty: ignore[invalid-argument-type]
+
+
+def test_rules_sequences_and_dumps_reject_str_and_bare_template() -> None:
+    for bad_rules in (
+        "a{}",
+        "",
+        ["a{color:red}"],
+        b"a{}",
+        {"a": "b"},
+        t"bare comment",
+        t"",
+    ):
+        bad: Any = bad_rules
+        with pytest.raises(StixisValidationError):
+            StyleSheet(bad)
+        with pytest.raises(StixisValidationError):
+            StyleRule("a", {"color": "red"}, rules=bad)
+        with pytest.raises(StixisValidationError):
+            AtRule("@media", "screen", rules=bad)
+        with pytest.raises(StixisValidationError):
+            dumps(bad)
+
+    assert dumps(StyleSheet([t"section"])) == "/* section */\n"
+    assert dumps([t"section"]) == "/* section */\n"
+
+
+def test_ast_node_optional_fields_are_keyword_only() -> None:
+    at_cls: Any = AtRule
+    style_cls: Any = StyleRule
+    comment_cls: Any = CommentNode
+    sheet_cls: Any = StyleSheet
+
+    with pytest.raises(TypeError):
+        at_cls("@media", "(min-width: 1px)", None, [])
+    with pytest.raises(TypeError):
+        style_cls("a", {"color": "red"}, [])
+    with pytest.raises(TypeError):
+        comment_cls("hi", True)
+    with pytest.raises(TypeError):
+        sheet_cls([], "header")
