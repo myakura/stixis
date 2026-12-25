@@ -548,3 +548,17 @@ def test_stylesheet_substitution_context_rules() -> None:
         descriptors={"syntax": '"*"', "inherits": "false", "initial-value": "var(--y)"},
     )
     assert "initial-value: var(--y);" in str(prop_rule)
+
+
+def test_at_rule_statement_rejects_descriptors_and_rules() -> None:
+    assert str(AtRule("@import", '"theme.css"', statement=True)) == '@import "theme.css";'
+    assert str(AtRule("@layer", ["reset", "base"], statement=True)) == "@layer reset, base;"
+
+    with pytest.raises(StixisValidationError, match="statement=True"):
+        AtRule("@media", "print", rules=[StyleRule("body", {"color": "red"})], statement=True)
+    with pytest.raises(StixisValidationError, match="statement=True"):
+        AtRule("@font-face", descriptors={"font-family": "Inter"}, statement=True)
+    with pytest.raises(StixisValidationError, match="statement=True"):
+        AtRule("@layer", "base", descriptors={}, statement=True)
+    with pytest.raises(StixisValidationError):
+        AtRule("@layer", "base", statement=1)  # ty: ignore[invalid-argument-type]

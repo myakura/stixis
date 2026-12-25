@@ -744,6 +744,17 @@ class AtRule:
             raw_override_options=active_or_explicit_options(self.options),
         )
         rules_t = _validate_child_rules(self.rules, options=opts)
+        if type(self.statement) is not bool:
+            raise StixisValidationError("statement", "bool", self.statement)
+        if self.statement and (self.descriptors is not None or bool(rules_t)):
+            raise StixisValidationError(
+                at_name,
+                "statement at-rule without descriptors or child rules",
+                _freeze_declarations(self.descriptors)
+                if self.descriptors is not None
+                else rules_t,
+                f"{at_name} with statement=True cannot include descriptors or child rules",
+            )
         frozen_comm = (
             _freeze_value(self.comment) if isinstance(self.comment, Template) else self.comment
         )
