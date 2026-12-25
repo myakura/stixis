@@ -780,9 +780,7 @@ class AtRule:
             raise StixisValidationError(
                 at_name,
                 "statement at-rule without descriptors or child rules",
-                _freeze_declarations(self.descriptors)
-                if self.descriptors is not None
-                else rules_t,
+                _freeze_declarations(self.descriptors) if self.descriptors is not None else rules_t,
                 f"{at_name} with statement=True cannot include descriptors or child rules",
             )
         frozen_comm = (
