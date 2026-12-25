@@ -289,6 +289,8 @@ def test_css_syntax_positions_reject_template_including_pr116_edge_cases() -> No
     with pytest.raises(StixisValidationError):
         RawDeclaration("--t", t"url({'a.woff2'})")
     with pytest.raises(StixisValidationError):
+        RawDeclaration("--t", t"{1:q}")
+    with pytest.raises(StixisValidationError):
         StyleRule(":root", {"--t": t"{Url('b.woff2')}"})
     with pytest.raises(StixisValidationError):
         StyleRule("div", {"margin": [Px(10), t"{Px(20)}"]})

@@ -99,6 +99,13 @@ class RawDeclaration:
     def __post_init__(self) -> None:
         opts = current_options()
         norm = normalize_identifier_key(self.property)
+        if _contains_template(self.value):
+            raise StixisValidationError(
+                norm,
+                "<declaration-value>",
+                self.value,
+                "PEP 750 Template is only supported in CSS comments",
+            )
         frozen_raw = _freeze_value(self.value)
         rendered = _render_raw_declaration_value(norm, frozen_raw, options=opts)
         object.__setattr__(self, "property", norm)
