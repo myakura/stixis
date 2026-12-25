@@ -125,13 +125,36 @@ def _has_leading_newline(comment: str | Template) -> bool:
     return False
 
 
+def _comment_equality_key(comment: str | Template | None) -> Any:
+    if comment is None:
+        return None
+    if isinstance(comment, str):
+        return ("str", comment)
+    parts: list[Any] = []
+    for item in comment:
+        if isinstance(item, str):
+            parts.append(("lit", item))
+        elif isinstance(item, Interpolation):
+            val = convert(item.value, item.conversion)
+            if not item.format_spec and (
+                (isinstance(val, Url) and type(val).__str__ is Url.__str__)
+                or (isinstance(val, LocalFont) and type(val).__str__ is LocalFont.__str__)
+            ):
+                parts.append((type(val).__name__, val))
+            else:
+                text = format(val, item.format_spec) if item.format_spec else str(val)
+                parts.append(("val", text))
+    return ("template", tuple(parts))
+
+
 @dataclass(frozen=True, slots=True)
 class CommentNode:
     """A standalone CSS comment (`/* ... */`) validated against comment-close injection."""
 
-    text: str | Template
+    text: str | Template = field(compare=False)
     leading_newline: bool = False
     options: SerializationOptions | None = None
+    _text_key: Any = field(init=False, repr=False)
     _effective_options: SerializationOptions = field(init=False, repr=False)
     _has_leading_nl: bool = field(init=False, repr=False)
     _rendered: str = field(init=False, repr=False)
@@ -142,6 +165,7 @@ class CommentNode:
         has_nl = bool(self.leading_newline) or _has_leading_newline(frozen_text)
         rendered = _validate_and_render_comment(frozen_text, options=opts)
         object.__setattr__(self, "text", frozen_text)
+        object.__setattr__(self, "_text_key", _comment_equality_key(frozen_text))
         object.__setattr__(self, "_effective_options", opts)
         object.__setattr__(self, "_has_leading_nl", has_nl)
         object.__setattr__(self, "_rendered", rendered)
@@ -579,8 +603,9 @@ class StyleRule:
     selector: str | Sequence[str]
     declarations: Mapping[str, Any] | Sequence[tuple[str, Any] | RawDeclaration] = ()
     rules: tuple[Rule, ...] = ()
-    comment: str | Template | None = None
+    comment: str | Template | None = field(default=None, compare=False)
     options: SerializationOptions | None = None
+    _comment_key: Any = field(init=False, repr=False)
     _effective_options: SerializationOptions = field(init=False, repr=False)
     _selector_str: str = field(init=False, repr=False)
     _decl_pairs: tuple[tuple[str, str], ...] = field(init=False, repr=False)
@@ -623,6 +648,7 @@ class StyleRule:
         object.__setattr__(self, "declarations", frozen_decls)
         object.__setattr__(self, "rules", rules_t)
         object.__setattr__(self, "comment", frozen_comm)
+        object.__setattr__(self, "_comment_key", _comment_equality_key(frozen_comm))
         object.__setattr__(self, "_effective_options", opts)
         object.__setattr__(self, "_selector_str", sel_s)
         object.__setattr__(self, "_decl_pairs", decls)
@@ -693,9 +719,10 @@ class AtRule:
     prelude: Any = None
     descriptors: Mapping[str, Any] | Sequence[tuple[str, Any] | RawDeclaration] | None = None
     rules: tuple[Rule, ...] = ()
-    comment: str | Template | None = None
+    comment: str | Template | None = field(default=None, compare=False)
     statement: bool = False
     options: SerializationOptions | None = None
+    _comment_key: Any = field(init=False, repr=False)
     _effective_options: SerializationOptions = field(init=False, repr=False)
     _at_name: str = field(init=False, repr=False)
     _prelude_str: str = field(init=False, repr=False)
@@ -769,6 +796,7 @@ class AtRule:
         object.__setattr__(self, "descriptors", frozen_decls)
         object.__setattr__(self, "rules", rules_t)
         object.__setattr__(self, "comment", frozen_comm)
+        object.__setattr__(self, "_comment_key", _comment_equality_key(frozen_comm))
         object.__setattr__(self, "_effective_options", opts)
         object.__setattr__(self, "_at_name", at_name)
         object.__setattr__(self, "_prelude_str", prelude_s)
@@ -901,8 +929,9 @@ class StyleSheet:
     """An immutable CSS stylesheet composed of validated `Rule` nodes and an optional header comment."""
 
     rules: tuple[Rule, ...]
-    header_comment: str | Template | None = None
+    header_comment: str | Template | None = field(default=None, compare=False)
     options: SerializationOptions | None = None
+    _header_key: Any = field(init=False, repr=False)
     _effective_options: SerializationOptions = field(init=False, repr=False)
     _header_str: str | None = field(init=False, repr=False)
 
@@ -930,6 +959,7 @@ class StyleSheet:
         )
         object.__setattr__(self, "rules", rules_t)
         object.__setattr__(self, "header_comment", frozen_hdr)
+        object.__setattr__(self, "_header_key", _comment_equality_key(frozen_hdr))
         object.__setattr__(self, "_effective_options", opts)
         object.__setattr__(self, "_header_str", hdr_s)
 

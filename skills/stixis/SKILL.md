@@ -89,7 +89,7 @@ from stixis import (
 
 Use Python 3.14+ `t"..."` templates for CSS comments (`CommentNode`, `comment=`, `header_comment=`, and `rules=[t"..."]`):
 
-* **Comments.** `comment=t"[{slice_id}] {description} ({size_kb:.1f} KB)"` replaces `*/` inside interpolated values with `* /` and normalizes newlines to spaces so interpolated strings cannot close `/* ... */` early.
+* **Comments.** `comment=t"[{slice_id}] {description} ({size_kb:.1f} KB)"` replaces `*/` inside interpolated values with `* /` and normalizes newlines to spaces so interpolated strings cannot close `/* ... */` early. `CommentNode`, `StyleRule`, `AtRule`, and `StyleSheet` compare and hash `Template` comments by their template structure and evaluated interpolation values (preserving option-sensitive `Url` and `LocalFont` values) rather than `Template` object identity; AST equality still distinguishes unnormalized constructor inputs such as `font_size` vs `font-size` or `options=None` vs an explicit `SerializationOptions()`.
 * **Rejected outside comments.** Passing `Template` in CSS value, selector, or prelude positions raises `StixisValidationError`; use `FontSrc`, `Url`, `LocalFont`, structured value wrappers (`Px`, `Rem`, `Deg`, `Pct`), or `str` instead.
 
 ## Presets (`SerializationOptions`)

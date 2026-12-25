@@ -268,3 +268,35 @@ def test_css_syntax_positions_reject_template_including_pr116_edge_cases() -> No
         AtRule("@property", t"--{name}", descriptors={"syntax": '"*"', "inherits": "false"})
     with pytest.raises(StixisValidationError):
         AtRule("@layer", [t"base"])
+
+
+def test_template_comment_nodes_compare_and_hash_by_structure() -> None:
+    a, b = "latin", "latin"
+    c1 = CommentNode(t"slice {a}")
+    c2 = CommentNode(t"slice {b}")
+    assert c1 == c2
+    assert hash(c1) == hash(c2)
+
+    assert CommentNode(t"{1}") != CommentNode(t"{1.0}")
+
+    u1 = CommentNode(t"ref {Url('a.woff2')} {LocalFont('Inter')}")
+    u2 = CommentNode(t"ref {Url('a.woff2')} {LocalFont('Inter')}")
+    u_str = CommentNode('ref url("a.woff2") local("Inter")')
+    assert u1 == u2
+    assert hash(u1) == hash(u2)
+    assert u1 != u_str
+
+    r1 = StyleRule("a", {"color": "red"}, comment=t"rule {a}")
+    r2 = StyleRule("a", {"color": "red"}, comment=t"rule {b}")
+    assert r1 == r2
+    assert hash(r1) == hash(r2)
+
+    f1 = FontFace(font_family="Inter", comment=t"face {a}")
+    f2 = FontFace(font_family="Inter", comment=t"face {b}")
+    assert f1 == f2
+    assert hash(f1) == hash(f2)
+
+    s1 = StyleSheet([r1, f1, t"item {a}"], header_comment=t"hdr {a}")
+    s2 = StyleSheet([r2, f2, t"item {b}"], header_comment=t"hdr {b}")
+    assert s1 == s2
+    assert hash(s1) == hash(s2)
