@@ -724,3 +724,18 @@ def test_serialize_value_id_selector_and_nested_targets() -> None:
     assert serialize_value("<hex-color>", "#123") == "#123"
     assert serialize_value("<hex-color>", "#AbC") == "#abc"
     assert serialize_value("color", "#123456") == "#123456"
+
+
+def test_stixis_validation_error_pickle_roundtrip() -> None:
+    import pickle
+
+    default_err = StixisValidationError("font-weight", "<number [1,1000]>", 2000)
+    custom_err = StixisValidationError("comment", "/* ... */", "bad */", "custom message")
+    for err in (default_err, custom_err):
+        for proto in range(pickle.HIGHEST_PROTOCOL + 1):
+            restored = pickle.loads(pickle.dumps(err, protocol=proto))
+            assert type(restored) is StixisValidationError
+            assert restored.target == err.target
+            assert restored.expected_syntax == err.expected_syntax
+            assert restored.invalid_value == err.invalid_value
+            assert str(restored) == str(err)
