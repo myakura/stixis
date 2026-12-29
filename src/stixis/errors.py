@@ -8,7 +8,7 @@ class StixisError(ValueError):
 
 
 class StixisSyntaxError(StixisError):
-    """Raised when CSS syntax or template tokenization is malformed."""
+    """Raised when CSS syntax tokenization is malformed."""
 
 
 class StixisValidationError(StixisError):

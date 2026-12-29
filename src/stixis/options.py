@@ -97,7 +97,7 @@ def current_options(options: SerializationOptions | None = None) -> Serializatio
 
 @contextmanager
 def using_options(options: SerializationOptions) -> Generator[SerializationOptions]:
-    """Context manager that sets default `SerializationOptions` for AST nodes constructed in the block."""
+    """Context manager that sets default `SerializationOptions` for AST nodes and serialization helpers in the block."""
     token = _ACTIVE_OPTIONS.set(options)
     try:
         yield options
