@@ -237,12 +237,6 @@ def _simplify_calc_product(factors: Sequence[_CalcNode]) -> _CalcNode:
                 cand != 0.0 or dim_node.value == 0.0 or combined_acc == 0.0
             ):
                 return _CalcNumeric(cand, dim_node.unit)
-        if num_factors and num_ok and not inv_num_factors:
-            cand = num_acc * dim_node.value
-            if _is_lossless_css_number(cand) and (
-                cand != 0.0 or dim_node.value == 0.0 or num_acc == 0.0
-            ):
-                return _CalcNumeric(cand, dim_node.unit)
 
     has_num = False
     if inv_num_factors:
@@ -281,8 +275,6 @@ def _simplify_calc_product(factors: Sequence[_CalcNode]) -> _CalcNode:
             ):
                 leading_dim = _CalcNumeric(scaled_val, d_node.unit)
                 others = [item for idx, item in enumerate(remaining) if idx != d_idx]
-                if not others:
-                    return leading_dim
                 return _CalcProduct((leading_dim, *others))
         else:
             others = [item for idx, item in enumerate(remaining) if idx != d_idx]
@@ -850,8 +842,3 @@ def _contains_substitution(
         if tok.kind == "function" and ascii_lower(tok.value) in allowed_functions:
             return True
     return False
-
-
-def _contains_global_substitution(tokens: Sequence[CssToken]) -> bool:
-    """Return True if `tokens` contains `var(...)`, `env(...)`, `attr(...)`, `first-valid(...)`, or `inherit(...)`."""
-    return _contains_substitution(tokens, GLOBAL_SUBSTITUTION_FUNCTIONS)

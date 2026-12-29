@@ -13,7 +13,6 @@ from stixis._syntax.serialize import ascii_lower
 from stixis._syntax.tokenizer import CssToken
 
 __all__ = [
-    "RELATIVE_COLOR_CHANNEL_KEYWORDS",
     "extract_relative_color_rest_node",
     "narrow_predefined_color_param_channels",
 ]
