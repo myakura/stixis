@@ -22,15 +22,6 @@ exclude_specs = [
 "<decibel>" = ["dB"]
 "<semitones>" = ["st"]
 
-[delta_merges]
-order = [
-    "CSS.json",
-    "fill-stroke.json",
-    "css-logical.json",
-    "css-gcpm.json",
-    "css-flexbox.json",
-]
-
 [delta_merges.supersedes]
 "SVG.json" = ["fill-stroke.json"]
 "css-align.json" = ["css-flexbox.json"]
@@ -48,7 +39,6 @@ order = [
 "<counter-name>" = "<custom-ident>"
 "<counter-style-name>" = "<custom-ident>"
 "<timeline-range-name>" = "cover | contain | entry | exit | entry-crossing | exit-crossing | <custom-ident>"
-"<timeline-range-center-subject>" = "source | target"
 "<custom-property-name>" = "<dashed-ident>"
 "<extension-name>" = "<dashed-ident>"
 "<target-name>" = "<string>"
@@ -58,7 +48,6 @@ order = [
 "<voice-family-name>" = "<string> | <custom-ident>+"
 "<age>" = "child | young | old"
 "<gender>" = "male | female | neutral"
-"<page-size>" = "A5 | A4 | A3 | B5 | B4 | JIS-B5 | JIS-B4 | letter | legal | ledger"
 "<size-keyword>" = "<custom-ident>"
 "<url-set>" = "<image-set()>"
 "<transform-function>" = "matrix( <number>#{6} ) | translate( <length-percentage> , <length-percentage>? ) | translateX( <length-percentage> ) | translateY( <length-percentage> ) | scale( [ <number> | <percentage> ]#{1,2} ) | scaleX( <number> | <percentage> ) | scaleY( <number> | <percentage> ) | rotate( [ <angle> | <zero> ] ) | skew( [ <angle> | <zero> ] , [ <angle> | <zero> ]? ) | skewX( [ <angle> | <zero> ] ) | skewY( [ <angle> | <zero> ] ) | matrix3d( <number>#{16} ) | translate3d( <length-percentage> , <length-percentage> , <length> ) | translateZ( <length> ) | scale3d( [ <number> | <percentage> ]#{3} ) | scaleZ( <number> | <percentage> ) | rotate3d( <number> , <number> , <number> , [ <angle> | <zero> ] ) | rotateX( [ <angle> | <zero> ] ) | rotateY( [ <angle> | <zero> ] ) | rotateZ( [ <angle> | <zero> ] ) | perspective( [ <length [0,∞]> | none ] )"
@@ -74,13 +63,9 @@ order = [
 "<size-feature>" = "<any-value>"
 "<scope-start>" = "<any-value>"
 "<scope-end>" = "<any-value>"
-"<animation-action>" = "none | play | play-once | play-forwards | play-backwards | pause | reset | replay"
 "<quirky-color>" = "<color>"
 "<quirky-length>" = "<length>"
 "<uri>" = "<url>"
-"<dasharray>" = "[ [ <length-percentage> | <number> ]+ ]#"
-"<marker-ref>" = "<url>"
-"<paint>" = "none | <color> | <url> [none | <color>]? | context-fill | context-stroke"
 "<view-transition-type>" = "<custom-ident>"
 "random()" = "random( [ <random-key> , ]? <calc-sum> , <calc-sum> [ , <calc-sum> ]? )"
 "anchor()" = "anchor( [ <anchor-name>? && <anchor-side> ] [ , <length-percentage> ]? )"
@@ -108,10 +93,7 @@ order = [
 "unicode-range" = "<urange>#"
 
 [properties]
-"font-stretch" = "<'font-width'>"
-"font-synthesis" = "none | [ weight || [ style | oblique-only ] || small-caps || position ]"
 "align-items" = "<overflow-position>? [ normal | <self-position> ] | stretch | <baseline-position>"
-"align-self" = "auto | <overflow-position>? [ normal | <self-position> ] | stretch | <baseline-position> | anchor-center"
 "justify-items" = "<overflow-position>? [ normal | <self-position> | left | right ] | stretch | <baseline-position> | legacy | legacy && [ left | right | center ]"
 "inset-block-start" = "<'top'>"
 "inset-block-end" = "<'top'>"
