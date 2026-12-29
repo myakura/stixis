@@ -1,6 +1,5 @@
 """CSS value wrapper dataclasses (`Keyword`, `GenericFamily`, `Url`, `LocalFont`, `Dimension`, `Percentage`)."""
 
-import math
 from dataclasses import dataclass
 
 from stixis._syntax.serialize import (
@@ -12,6 +11,7 @@ from stixis._syntax.serialize import (
     serialize_string,
     serialize_url,
     serialize_url_modifier,
+    validate_finite_number,
 )
 from stixis.errors import StixisValidationError
 
@@ -72,6 +72,18 @@ class Keyword:
         return serialize_ident(self.value)
 
 
+def normalize_generic_family(raw: str) -> str | None:
+    """Return canonical `<generic-family>` text for `raw`, or `None` if invalid."""
+    lower = ascii_lower(raw.strip())
+    if lower in GENERIC_FAMILY_KEYWORDS:
+        return lower
+    if lower.startswith("generic(") and lower.endswith(")"):
+        inner = lower[8:-1].strip()
+        if inner in GENERIC_SCRIPT_KEYWORDS:
+            return f"generic({inner})"
+    return None
+
+
 @dataclass(frozen=True, slots=True)
 class GenericFamily:
     """Explicit `<generic-family>` value for `font-family` (e.g., `serif`, `generic(kai)`)."""
@@ -79,23 +91,13 @@ class GenericFamily:
     name: str
 
     def __post_init__(self) -> None:
-        if not isinstance(self.name, str):
+        if not isinstance(self.name, str) or normalize_generic_family(self.name) is None:
             raise StixisValidationError("<generic-family>", "<generic-family>", self.name)
-        lower = ascii_lower(self.name.strip())
-        if lower in GENERIC_FAMILY_KEYWORDS:
-            return
-        if lower.startswith("generic(") and lower.endswith(")"):
-            inner = lower[8:-1].strip()
-            if inner in GENERIC_SCRIPT_KEYWORDS:
-                return
-        raise StixisValidationError("<generic-family>", "<generic-family>", self.name)
 
     def __str__(self) -> str:
-        lower = ascii_lower(self.name.strip())
-        if lower.startswith("generic(") and lower.endswith(")"):
-            inner = lower[8:-1].strip()
-            return f"generic({serialize_ident(inner)})"
-        return serialize_ident(lower)
+        normalized = normalize_generic_family(self.name)
+        assert normalized is not None
+        return normalized
 
 
 def generic(name: str) -> GenericFamily:
@@ -136,17 +138,6 @@ class LocalFont:
         return f"local({serialize_string(self.family)})"
 
 
-def _validate_finite_number(value: object, target: str) -> None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise StixisValidationError(target, target, value)
-    try:
-        is_finite = math.isfinite(float(value)) if isinstance(value, int) else math.isfinite(value)
-    except OverflowError as exc:
-        raise StixisValidationError(target, target, value) from exc
-    if not is_finite:
-        raise StixisValidationError(target, target, value)
-
-
 @dataclass(frozen=True, slots=True)
 class Dimension:
     """A numeric value paired with a CSS unit (`<length>`, `<angle>`, `<time>`, `<frequency>`, `<resolution>`, `<flex>`)."""
@@ -155,7 +146,7 @@ class Dimension:
     unit: str
 
     def __post_init__(self) -> None:
-        _validate_finite_number(self.value, "<dimension>")
+        validate_finite_number(self.value, target="<dimension>", expected_syntax="<dimension>")
         if not _is_valid_dimension_unit(self.unit):
             raise StixisValidationError("<dimension>", "<dimension>", self.unit)
 
@@ -170,7 +161,7 @@ class Percentage:
     value: int | float
 
     def __post_init__(self) -> None:
-        _validate_finite_number(self.value, "<percentage>")
+        validate_finite_number(self.value, target="<percentage>", expected_syntax="<percentage>")
 
     def __str__(self) -> str:
         return f"{serialize_number(self.value)}%"

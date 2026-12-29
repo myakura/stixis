@@ -5,13 +5,7 @@ from typing import Any
 
 from stixis._syntax.serialize import serialize_string, serialize_url
 from stixis.options import DEFAULT_OPTIONS, SerializationOptions
-
-
-def _is_default_values_instance(value: object, class_name: str) -> bool:
-    for cls in type(value).__mro__:
-        if cls.__name__ == class_name and getattr(cls, "__module__", "") == "stixis.values":
-            return type(value).__str__ is cls.__str__
-    return False
+from stixis.values import LocalFont, Url
 
 
 def _format_template_value(
@@ -22,24 +16,19 @@ def _format_template_value(
 ) -> str:
     if format_spec:
         return format(val, format_spec)
-    if _is_default_values_instance(val, "Url"):
+    if isinstance(val, Url) and type(val).__str__ is Url.__str__:
         return serialize_url(val, options=options)
-    if _is_default_values_instance(val, "LocalFont"):
+    if isinstance(val, LocalFont) and type(val).__str__ is LocalFont.__str__:
         return f"local({serialize_string(val.family, options=options)})"
     return str(val)
 
 
 def render_css_template(
-    tpl: Template | str,
+    tpl: Template,
     *,
     options: SerializationOptions = DEFAULT_OPTIONS,
 ) -> str:
     """Render a PEP 750 `Template` (`t"..."`) for CSS comments, sanitizing newlines and `*/`."""
-    if isinstance(tpl, str):
-        return tpl
-    if not isinstance(tpl, Template):
-        raise TypeError(f"Expected str or string.templatelib.Template, got {type(tpl).__name__}")
-
     out: list[str] = []
     for item in tpl:
         if isinstance(item, str):

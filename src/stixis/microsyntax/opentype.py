@@ -14,22 +14,6 @@ from stixis.options import DEFAULT_OPTIONS, SerializationOptions
 from stixis.values import Keyword
 
 
-def validate_opentype_tag(
-    tag: str,
-    *,
-    target: str = "<opentype-tag>",
-    expected_syntax: str = "<opentype-tag>",
-) -> str:
-    """Validate that `tag` is a 4-character printable ASCII string (`0x20` to `0x7E`)."""
-    if not isinstance(tag, str) or len(tag) != 4:
-        raise StixisValidationError(target, expected_syntax, tag)
-    for ch in tag:
-        cp = ord(ch)
-        if not (0x20 <= cp <= 0x7E):
-            raise StixisValidationError(target, expected_syntax, tag)
-    return tag
-
-
 def serialize_opentype_tag(
     tag: str,
     *,
@@ -37,9 +21,13 @@ def serialize_opentype_tag(
     target: str = "<opentype-tag>",
     expected_syntax: str = "<opentype-tag>",
 ) -> str:
-    """Validate and serialize an `<opentype-tag>` as a quoted CSS string."""
-    validated = validate_opentype_tag(tag, target=target, expected_syntax=expected_syntax)
-    return serialize_string(validated, options=options)
+    """Validate a 4-character printable ASCII `<opentype-tag>` (`0x20` to `0x7E`) and serialize it as a quoted CSS string."""
+    if not isinstance(tag, str) or len(tag) != 4:
+        raise StixisValidationError(target, expected_syntax, tag)
+    for ch in tag:
+        if not (0x20 <= ord(ch) <= 0x7E):
+            raise StixisValidationError(target, expected_syntax, tag)
+    return serialize_string(tag, options=options)
 
 
 def serialize_font_language_override(
@@ -159,8 +147,6 @@ def serialize_font_feature_settings(
         parts = []
         for item in value:
             if isinstance(item, str):
-                if ascii_lower(item) == "normal":
-                    raise StixisValidationError(target, expected_syntax, value)
                 parts.append(
                     _format_single_feature_tag_value(
                         item, None, options=options, target=target, expected_syntax=expected_syntax

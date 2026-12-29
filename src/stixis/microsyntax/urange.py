@@ -15,55 +15,44 @@ _HEX_RE = re.compile(r"^[0-9A-Fa-f]{1,6}$")
 _WILDCARD_RE = re.compile(r"^([0-9A-Fa-f]{0,5})(\?{1,6})$")
 
 
-def _parse_urange_body(
-    body: str,
-    raw_item: Any,
-    *,
-    target: str = "unicode-range",
-    syntax: str = "<urange>#",
-) -> tuple[int, int]:
+def _validate_codepoint(cp: Any, invalid_value: Any) -> int:
+    if isinstance(cp, bool) or not isinstance(cp, int) or cp < 0 or cp > MAX_CODEPOINT:
+        raise StixisValidationError("unicode-range", "<urange>#", invalid_value)
+    return cp
+
+
+def _parse_urange_body(body: str) -> tuple[int, int] | None:
     """Validate the post-`U+` body of a single `<urange>` item (`css-syntax-3` §8.1)."""
     if not body or any(ch.isspace() for ch in body):
-        raise StixisValidationError(target, syntax, raw_item)
+        return None
 
     if "-" in body:
         parts = body.split("-")
         if len(parts) != 2:
-            raise StixisValidationError(target, syntax, raw_item)
+            return None
         start_hex, end_hex = parts
         if not (_HEX_RE.match(start_hex) and _HEX_RE.match(end_hex)):
-            raise StixisValidationError(target, syntax, raw_item)
+            return None
         start = int(start_hex, 16)
         end = int(end_hex, 16)
     elif "?" in body:
         m = _WILDCARD_RE.match(body)
         if not m:
-            raise StixisValidationError(target, syntax, raw_item)
+            return None
         prefix, qmarks = m.group(1), m.group(2)
-        total_len = len(prefix) + len(qmarks)
-        if not (1 <= total_len <= 6):
-            raise StixisValidationError(target, syntax, raw_item)
+        if not (1 <= len(prefix) + len(qmarks) <= 6):
+            return None
         start = int(prefix + ("0" * len(qmarks)), 16)
         end = int(prefix + ("F" * len(qmarks)), 16)
     else:
         if not _HEX_RE.match(body):
-            raise StixisValidationError(target, syntax, raw_item)
+            return None
         start = end = int(body, 16)
 
     if start < 0 or end < start or end > MAX_CODEPOINT:
-        raise StixisValidationError(target, syntax, raw_item)
+        return None
 
     return (start, end)
-
-
-def _token_repr(tok: CssToken) -> str:
-    if tok.raw:
-        return tok.raw
-    if tok.kind == "dimension":
-        return tok.value + tok.unit
-    if tok.kind == "percentage":
-        return f"{tok.value}%"
-    return tok.value
 
 
 def consume_urange_tokens(
@@ -75,7 +64,7 @@ def consume_urange_tokens(
     if pos + 1 >= n:
         return None
     lead = tokens[pos]
-    if lead.kind != "ident" or _token_repr(lead) not in ("u", "U"):
+    if lead.kind != "ident" or lead.raw not in ("u", "U"):
         return None
 
     t1 = tokens[pos + 1]
@@ -96,7 +85,7 @@ def consume_urange_tokens(
             cur < n
             and not tokens[cur].ws_before
             and tokens[cur].kind in ("number", "dimension")
-            and _token_repr(tokens[cur]).startswith("-")
+            and tokens[cur].raw.startswith("-")
         ):
             cur += 1
         else:
@@ -113,36 +102,13 @@ def consume_urange_tokens(
         ):
             cur += 1
 
-    text = "".join(_token_repr(t) for t in tokens[pos + 1 : cur])
+    text = "".join(t.raw for t in tokens[pos + 1 : cur])
     if not text.startswith("+") or len(text) < 2:
         return None
-    body = text[1:]
-    try:
-        interval = _parse_urange_body(body, body, target="<urange>", syntax="<urange>")
-    except StixisValidationError:
+    interval = _parse_urange_body(text[1:])
+    if interval is None:
         return None
     return interval, cur
-
-
-def parse_single_urange(
-    raw_item: str,
-    *,
-    target: str = "<urange>",
-    syntax: str = "<urange>",
-) -> tuple[int, int]:
-    """Parse a single `<urange>` item according to CSS Syntax Level 3 §8 and WPT `urange-parsing.html`."""
-    if not isinstance(raw_item, str) or not raw_item.strip():
-        raise StixisValidationError(target, syntax, raw_item)
-    try:
-        tokens = tokenize_css(raw_item)
-    except StixisSyntaxError as exc:
-        raise StixisValidationError(target, syntax, raw_item, str(exc)) from exc
-    if not tokens:
-        raise StixisValidationError(target, syntax, raw_item)
-    consumed = consume_urange_tokens(tokens, 0)
-    if consumed is None or consumed[1] != len(tokens):
-        raise StixisValidationError(target, syntax, raw_item)
-    return consumed[0]
 
 
 def format_single_urange(
@@ -150,15 +116,9 @@ def format_single_urange(
     end: int,
 ) -> str:
     """Format a validated `(start, end)` inclusive code point interval into canonical `U+XXXX` or `U+XXXX-YYYY`."""
-    if (
-        isinstance(start, bool)
-        or isinstance(end, bool)
-        or not isinstance(start, int)
-        or not isinstance(end, int)
-        or start < 0
-        or end < start
-        or end > MAX_CODEPOINT
-    ):
+    _validate_codepoint(start, (start, end))
+    _validate_codepoint(end, (start, end))
+    if end < start:
         raise StixisValidationError("unicode-range", "<urange>#", (start, end))
 
     if start == end:
@@ -173,11 +133,27 @@ def serialize_single_urange(
 ) -> str:
     """Validate and format a single `<urange>` CSS string, code point `int`, or `(start, end)` 2-tuple."""
     if isinstance(value, str):
-        start, end = parse_single_urange(value, target=target, syntax=target)
+        if not value.strip():
+            raise StixisValidationError(target, target, value)
+        try:
+            tokens = tokenize_css(value)
+        except StixisSyntaxError as exc:
+            raise StixisValidationError(target, target, value, str(exc)) from exc
+        if not tokens:
+            raise StixisValidationError(target, target, value)
+        consumed = consume_urange_tokens(tokens, 0)
+        if consumed is None or consumed[1] != len(tokens):
+            raise StixisValidationError(target, target, value)
+        start, end = consumed[0]
         return format_single_urange(start, end)
     if isinstance(value, int):
         return format_single_urange(value, value)
-    if isinstance(value, tuple) and len(value) == 2:
+    if (
+        isinstance(value, tuple)
+        and len(value) == 2
+        and isinstance(value[0], int)
+        and isinstance(value[1], int)
+    ):
         return format_single_urange(value[0], value[1])
     raise StixisValidationError(target, target, value)
 
@@ -241,37 +217,25 @@ def parse_urange(value: Any, *, coalesce: bool = False) -> list[tuple[int, int]]
         raise StixisValidationError("unicode-range", "<urange>#", value)
 
     if isinstance(value, int):
-        if value < 0 or value > MAX_CODEPOINT:
-            raise StixisValidationError("unicode-range", "<urange>#", value)
-        return [(value, value)]
+        cp = _validate_codepoint(value, value)
+        return [(cp, cp)]
 
     if (
         isinstance(value, tuple)
         and len(value) == 2
-        and not isinstance(value[0], bool)
-        and not isinstance(value[1], bool)
         and isinstance(value[0], int)
         and isinstance(value[1], int)
     ):
-        start, end = value
-        if start < 0 or end < start or end > MAX_CODEPOINT:
+        start = _validate_codepoint(value[0], value)
+        end = _validate_codepoint(value[1], value)
+        if end < start:
             raise StixisValidationError("unicode-range", "<urange>#", value)
         return [(start, end)]
 
     if isinstance(value, (set, frozenset)):
         if not value:
             raise StixisValidationError("unicode-range", "<urange>#", value)
-        cps: list[int] = []
-        for item in value:
-            if (
-                isinstance(item, bool)
-                or not isinstance(item, int)
-                or item < 0
-                or item > MAX_CODEPOINT
-            ):
-                raise StixisValidationError("unicode-range", "<urange>#", value)
-            cps.append(item)
-        return _coalesce_codepoint_set(cps)
+        return _coalesce_codepoint_set([_validate_codepoint(item, value) for item in value])
 
     if isinstance(value, Sequence):
         if not value:
@@ -283,24 +247,17 @@ def parse_urange(value: Any, *, coalesce: bool = False) -> list[tuple[int, int]]
             if isinstance(elem, str):
                 all_plain_ints = False
                 out.extend(parse_urange(elem, coalesce=coalesce))
-            elif (
-                isinstance(elem, tuple)
-                and len(elem) == 2
-                and not isinstance(elem[0], bool)
-                and not isinstance(elem[1], bool)
-                and isinstance(elem[0], int)
-                and isinstance(elem[1], int)
-            ):
+            elif isinstance(elem, tuple) and len(elem) == 2:
                 all_plain_ints = False
-                s, e = elem
-                if s < 0 or e < s or e > MAX_CODEPOINT:
+                s = _validate_codepoint(elem[0], value)
+                e = _validate_codepoint(elem[1], value)
+                if e < s:
                     raise StixisValidationError("unicode-range", "<urange>#", value)
                 out.append((s, e))
             elif not isinstance(elem, bool) and isinstance(elem, int):
-                if elem < 0 or elem > MAX_CODEPOINT:
-                    raise StixisValidationError("unicode-range", "<urange>#", value)
-                int_cps.append(elem)
-                out.append((elem, elem))
+                cp = _validate_codepoint(elem, value)
+                int_cps.append(cp)
+                out.append((cp, cp))
             else:
                 raise StixisValidationError("unicode-range", "<urange>#", value)
         if all_plain_ints:
@@ -352,21 +309,12 @@ def compact_urange(
     if isinstance(forbidden, (str, bytes)) or not isinstance(forbidden, Iterable):
         raise StixisValidationError("unicode-range", "<urange>#", forbidden)
 
-    raw_cps: set[int] = set()
-    for cp in codepoints:
-        if isinstance(cp, bool) or not isinstance(cp, int) or cp < 0 or cp > MAX_CODEPOINT:
-            raise StixisValidationError("unicode-range", "<urange>#", cp)
-        raw_cps.add(cp)
+    raw_cps = {_validate_codepoint(cp, cp) for cp in codepoints}
     if not raw_cps:
         raise StixisValidationError("unicode-range", "<urange>#", codepoints)
     cps = sorted(raw_cps)
 
-    forbidden_set: list[int] = []
-    for fcp in forbidden:
-        if isinstance(fcp, bool) or not isinstance(fcp, int) or fcp < 0 or fcp > MAX_CODEPOINT:
-            raise StixisValidationError("unicode-range", "<urange>#", fcp)
-        forbidden_set.append(fcp)
-    forbidden_sorted = sorted(forbidden_set)
+    forbidden_sorted = sorted(_validate_codepoint(fcp, fcp) for fcp in forbidden)
 
     intervals: list[tuple[int, int]] = []
     cur_start = cur_end = cps[0]

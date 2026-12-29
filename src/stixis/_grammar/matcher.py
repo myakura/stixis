@@ -40,7 +40,6 @@ from stixis._grammar.vds import (
 from stixis._syntax.serialize import (
     CSS_WIDE_KEYWORDS,
     RESERVED_CUSTOM_IDENT_KEYWORDS,
-    _needs_token_boundary_separator,
     _serialize_dimension_unit,
     ascii_lower,
     format_token_sequence,
@@ -54,6 +53,7 @@ from stixis._syntax.serialize import (
     serialize_string,
     serialize_unrestricted_ident,
     serialize_url,
+    token_separator,
 )
 from stixis._syntax.tokenizer import (
     CssToken,
@@ -62,8 +62,6 @@ from stixis._syntax.tokenizer import (
 )
 from stixis.errors import StixisSyntaxError, StixisValidationError
 from stixis.microsyntax.family_name import (
-    GENERIC_FAMILY_KEYWORDS,
-    GENERIC_SCRIPT_KEYWORDS,
     serialize_family_name,
     serialize_font_family_list,
     serialize_generic_family,
@@ -73,7 +71,6 @@ from stixis.microsyntax.font_src import (
     FontSrc,
     serialize_font_format,
     serialize_font_src_list,
-    serialize_font_tech,
     serialize_single_font_src,
 )
 from stixis.microsyntax.opentype import (
@@ -97,6 +94,8 @@ from stixis.microsyntax.urange import (
 )
 from stixis.options import DEFAULT_OPTIONS, SerializationOptions
 from stixis.values import (
+    GENERIC_FAMILY_KEYWORDS,
+    GENERIC_SCRIPT_KEYWORDS,
     Dimension,
     GenericFamily,
     Keyword,
@@ -164,13 +163,11 @@ def _allowed_pending_substitutions(target: str, at_rule: str | None) -> frozense
 
 
 def _has_disallowed_declaration_value_tokens(tokens: Sequence[CssToken]) -> bool:
-    """Return True if `tokens` violates `<declaration-value>` balance or top-level `;`/`!` rules (`css-syntax-3` §8.1)."""
+    """Return True if `tokens` violates `<declaration-value>` balance or top-level `;`/`!` rules (`css-syntax-3` §5)."""
     stack: list[str] = []
     matching = {"(": ")", "[": "]", "{": "}"}
     closing = {")", "]", "}"}
     for tok in tokens:
-        if tok.kind in ("bad-string", "bad-url"):
-            return True
         if tok.kind == "function":
             stack.append(")")
         elif tok.kind in matching:
@@ -213,27 +210,20 @@ def _format_urange_token_sequence(
     n = len(tokens)
     while pos < n:
         consumed = consume_urange_tokens(tokens, pos)
+        tok = tokens[pos]
+        if prev_tok is not None:
+            sep = token_separator(prev_tok, tok)
+            if sep:
+                out.append(sep)
         if consumed is not None:
             (start, end), next_pos = consumed
-            tok = tokens[pos]
-            if prev_tok is not None and not (
-                prev_tok.kind in ("function", "(", "[")
-                or tok.kind in (")", "]", "comma", "semicolon", "colon")
-            ):
-                out.append(" ")
             out.append(format_single_urange(start, end))
             prev_tok = tokens[next_pos - 1]
             pos = next_pos
-            continue
-        tok = tokens[pos]
-        if prev_tok is not None and not (
-            prev_tok.kind in ("function", "(", "[")
-            or tok.kind in (")", "]", "comma", "semicolon", "colon")
-        ):
-            out.append(" ")
-        out.append(format_token_sequence((tok,), options=options))
-        prev_tok = tok
-        pos += 1
+        else:
+            out.append(format_token_sequence((tok,), options=options))
+            prev_tok = tok
+            pos += 1
     return "".join(out)
 
 
@@ -546,18 +536,13 @@ class _TokenMatcher:
                 continue
             prev_tok = self.tokens[prev_end - 1]
             cur_tok = self.tokens[start_pos]
-            sep = ""
-            if prev_tok.kind in ("function", "(", "[") or cur_tok.kind in (
-                ")",
-                "]",
-                "comma",
-                "semicolon",
-            ):
-                sep = ""
-            elif prev_tok.kind == "comma" or cur_tok.ws_before:
-                sep = " "
-            elif _needs_token_boundary_separator(prev_tok, cur_tok, tok_text=text):
-                sep = "/**/"
+            sep = token_separator(
+                prev_tok,
+                cur_tok,
+                preserve_whitespace=True,
+                has_ws=cur_tok.ws_before,
+                tok_text=text,
+            )
             if sep:
                 out.append(sep)
             out.append(text)
@@ -1142,7 +1127,7 @@ class _TokenMatcher:
             return []
 
         if kind == "<dashed-ident>":
-            if tok.kind == "ident" and tok.value.startswith("--") and len(tok.value) >= 2:
+            if tok.kind == "ident" and tok.value.startswith("--"):
                 return [(pos + 1, serialize_dashed_ident(tok.value))]
             return []
 
@@ -1173,14 +1158,7 @@ class _TokenMatcher:
 
         if kind in ("<family-name>", "<font-family-name>"):
             if tok.kind == "string":
-                return [
-                    (
-                        pos + 1,
-                        serialize_family_name(
-                            tok.value, options=self.options, is_quoted_token=True
-                        ),
-                    )
-                ]
+                return [(pos + 1, serialize_family_name(tok.value, options=self.options))]
             if tok.kind == "ident":
                 idents: list[str] = []
                 cur = pos
@@ -1188,8 +1166,6 @@ class _TokenMatcher:
                     cand = self.tokens[cur].value
                     idents.append(cand)
                     cur += 1
-                if not idents:
-                    return []
                 if len(idents) == 1:
                     low = ascii_lower(idents[0])
                     if low in RESERVED_CUSTOM_IDENT_KEYWORDS or low in GENERIC_FAMILY_KEYWORDS:
@@ -1231,8 +1207,12 @@ class _TokenMatcher:
                     return [(pos + 1, tech_low)]
             return []
 
-        if kind in ("<font-src>", "<font-src-list>"):
-            return self._match_font_src(pos, is_list=(kind == "<font-src-list>"))
+        if kind == "<font-src>":
+            return self._match_single_font_src_tokens(pos)
+
+        if kind == "<font-src-list>":
+            mult = MultiplierNode(PrimitiveNode("<font-src>"), 1, None, comma_separated=True)
+            return self._match_multiplier(mult, pos, None, None)
 
         if kind == "<hex-color>":
             if (
@@ -1251,12 +1231,6 @@ class _TokenMatcher:
             return []
 
         return []
-
-    def _match_font_src(self, pos: int, *, is_list: bool) -> list[tuple[int, str]]:
-        if not is_list:
-            return self._match_single_font_src_tokens(pos)
-        mult = MultiplierNode(PrimitiveNode("<font-src>"), 1, None, comma_separated=True)
-        return self._match_multiplier(mult, pos, None, None)
 
     def _match_single_font_src_tokens(self, pos: int) -> list[tuple[int, str]]:
         if pos >= len(self.tokens):
@@ -1343,10 +1317,8 @@ def _join_serialized_parts(parts: Sequence[str]) -> str:
             out.append(p)
             continue
         prev = out[-1]
-        if p in (",", ":", ";", ")", "]") or prev in ("(", "["):
+        if p == "]" or p.startswith((",", ":", ";", ")")) or prev in ("(", "["):
             out.append(p)
-        elif p.startswith((",", ":", ";", ")")) and out[-1]:
-            out[-1] = out[-1] + p
         else:
             out.append(" " + p)
     return "".join(out)
@@ -1455,34 +1427,6 @@ def _node_matches_single_value(
         return res if res else None
 
     if isinstance(node, ExclusiveOrNode):
-        has_family_branch = any(
-            isinstance(b, PrimitiveNode)
-            and b.kind in ("<family-name>", "<font-family-name>")
-            or (isinstance(b, RefNode) and b.name in ("<family-name>", "<font-family-name>"))
-            for b in node.items
-        )
-        if isinstance(value, str) and has_family_branch:
-            for branch in node.items:
-                if (
-                    isinstance(branch, PrimitiveNode)
-                    and branch.kind in ("<family-name>", "<font-family-name>")
-                ) or (
-                    isinstance(branch, RefNode)
-                    and branch.name in ("<family-name>", "<font-family-name>")
-                ):
-                    res = _node_matches_single_value(
-                        branch,
-                        value,
-                        options,
-                        forbidden_custom_idents,
-                        min_override,
-                        max_override,
-                        active_refs,
-                        allowed_substitutions=allowed_substitutions,
-                    )
-                    if res is not None:
-                        return res
-
         for branch in node.items:
             res = _node_matches_single_value(
                 branch,
@@ -1577,49 +1521,27 @@ def _node_matches_single_value(
                         return r
             return None
 
-        if isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
-            if len(value) == len(node.items):
-                parts: list[str] = []
-                ok = True
-                for sub_node, sub_val in zip(node.items, value, strict=True):
-                    r = _node_matches_single_value(
-                        sub_node,
-                        sub_val,
-                        options,
-                        forbidden_custom_idents,
-                        min_override,
-                        max_override,
-                        active_refs,
-                        allowed_substitutions=allowed_substitutions,
-                    )
-                    if r is None:
-                        ok = False
-                        break
-                    parts.append(r)
-                if ok:
-                    return _join_serialized_parts(parts)
-            nullable_seq_items = [_is_node_nullable(c, lookup_value_node) for c in node.items]
-            for idx, item in enumerate(node.items):
-                if all(nullable_seq_items[j] for j in range(len(node.items)) if j != idx):
-                    r = _node_matches_single_value(
-                        item,
-                        value,
-                        options,
-                        forbidden_custom_idents,
-                        min_override,
-                        max_override,
-                        active_refs,
-                        allowed_substitutions=allowed_substitutions,
-                    )
-                    if r:
-                        return r
-            return _match_sequence_via_tokens(
-                node,
-                value,
-                options,
-                forbidden_custom_idents,
-                allowed_substitutions=allowed_substitutions,
-            )
+        is_seq = isinstance(value, Sequence) and not isinstance(value, (str, bytes))
+        if is_seq and len(value) == len(node.items):
+            parts: list[str] = []
+            ok = True
+            for sub_node, sub_val in zip(node.items, value, strict=True):
+                r = _node_matches_single_value(
+                    sub_node,
+                    sub_val,
+                    options,
+                    forbidden_custom_idents,
+                    min_override,
+                    max_override,
+                    active_refs,
+                    allowed_substitutions=allowed_substitutions,
+                )
+                if r is None:
+                    ok = False
+                    break
+                parts.append(r)
+            if ok:
+                return _join_serialized_parts(parts)
         nullable_items = [_is_node_nullable(c, lookup_value_node) for c in node.items]
         for idx, item in enumerate(node.items):
             if all(nullable_items[j] for j in range(len(node.items)) if j != idx):
@@ -1635,6 +1557,14 @@ def _node_matches_single_value(
                 )
                 if r:
                     return r
+        if is_seq:
+            return _match_sequence_via_tokens(
+                node,
+                value,
+                options,
+                forbidden_custom_idents,
+                allowed_substitutions=allowed_substitutions,
+            )
         return None
 
     if isinstance(node, (AllOfNode, AnyOrderNode)):
@@ -1936,7 +1866,7 @@ def _serialize_primitive_python_value(
 
         if kind in ("<family-name>", "<font-family-name>"):
             if isinstance(value, str):
-                return serialize_family_name(value, options=options, is_quoted_token=True)
+                return serialize_family_name(value, options=options)
             return None
 
         if kind in ("<generic-family>", "<generic-font-family>"):
@@ -1946,20 +1876,6 @@ def _serialize_primitive_python_value(
 
         if kind in ("<unicode-range-token>", "<urange>"):
             return serialize_single_urange(value, target=kind)
-
-        if kind == "<font-src>":
-            return serialize_single_font_src(value, options=options)
-
-        if kind == "<font-src-list>":
-            return serialize_font_src_list(value, options=options)
-
-        if kind == "<font-format>":
-            s = serialize_font_format(value, options=options)
-            return s[7:-1]
-
-        if kind == "<font-tech>":
-            s = serialize_font_tech(value)
-            return s[5:-1]
 
         if kind in ("<declaration-value>", "<any-value>"):
             if isinstance(value, str):
@@ -2193,9 +2109,7 @@ def evaluate_serialize_value(
     if target in ("font-family", "<family-name>", "<font-family-name>"):
         if target in ("<family-name>", "<font-family-name>") or is_font_face:
             if isinstance(value, str):
-                return serialize_family_name(
-                    value, options=options, target=target, is_quoted_token=True
-                )
+                return serialize_family_name(value, options=options, target=target)
             raise StixisValidationError(target, syntax, value)
         return serialize_font_family_list(value, options=options, target=target)
 

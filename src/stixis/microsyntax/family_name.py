@@ -14,9 +14,9 @@ from stixis.errors import StixisValidationError
 from stixis.options import DEFAULT_OPTIONS, SerializationOptions
 from stixis.values import (
     GENERIC_FAMILY_KEYWORDS,
-    GENERIC_SCRIPT_KEYWORDS,
     GenericFamily,
     Keyword,
+    normalize_generic_family,
 )
 
 _UNQUOTED_WORD_RE = re.compile(r"^-?[a-zA-Z_\x80-\U0010ffff][a-zA-Z0-9_\-\x80-\U0010ffff]*$")
@@ -29,13 +29,9 @@ def is_valid_unquoted_family_name(name: str) -> bool:
     if any(ch in name for ch in ("\t", "\n", "\r", "\f")):
         return False
     words = name.split(" ")
-    if not words:
-        return False
 
     for w in words:
         if not _UNQUOTED_WORD_RE.match(w):
-            return False
-        if w.startswith("--"):
             return False
         lower = ascii_lower(w)
         if lower in RESERVED_CUSTOM_IDENT_KEYWORDS or lower in GENERIC_FAMILY_KEYWORDS:
@@ -59,13 +55,9 @@ def serialize_generic_family(
     else:
         raise StixisValidationError(target, expected_syntax, value)
 
-    lower = ascii_lower(raw.strip())
-    if lower in GENERIC_FAMILY_KEYWORDS:
-        return lower
-    if lower.startswith("generic(") and lower.endswith(")"):
-        inner = lower[8:-1].strip()
-        if inner in GENERIC_SCRIPT_KEYWORDS:
-            return f"generic({inner})"
+    normalized = normalize_generic_family(raw)
+    if normalized is not None:
+        return normalized
     raise StixisValidationError(target, expected_syntax, value)
 
 
@@ -74,7 +66,6 @@ def serialize_family_name(
     *,
     options: SerializationOptions = DEFAULT_OPTIONS,
     target: str = "<family-name>",
-    is_quoted_token: bool = True,
 ) -> str:
     """Validate and serialize a `<family-name>` (`<font-family-name>`).
 
@@ -87,9 +78,6 @@ def serialize_family_name(
     """
     expected_syntax = "<family-name>"
     if not isinstance(value, str):
-        raise StixisValidationError(target, expected_syntax, value)
-
-    if value == "" and not is_quoted_token:
         raise StixisValidationError(target, expected_syntax, value)
 
     if options.always_quote_family_name:
@@ -111,7 +99,7 @@ def serialize_font_family_item(
     if isinstance(item, (GenericFamily, Keyword)):
         return serialize_generic_family(item, target=target)
     if isinstance(item, str):
-        return serialize_family_name(item, options=options, target=target, is_quoted_token=True)
+        return serialize_family_name(item, options=options, target=target)
     raise StixisValidationError(target, "[ <family-name> | <generic-family> ]#", item)
 
 
