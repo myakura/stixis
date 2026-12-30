@@ -17,6 +17,7 @@ from stixis import (
     Px,
     RawDeclaration,
     SerializationOptions,
+    StixisError,
     StixisSyntaxError,
     StixisValidationError,
     StyleRule,
@@ -25,7 +26,6 @@ from stixis import (
     compact_urange,
     dumps,
     generic,
-    serialize,
     serialize_value,
 )
 from stixis.cli import (
@@ -37,8 +37,7 @@ from stixis.cli import (
 )
 
 
-def test_top_level_aliases_and_exports() -> None:
-    assert serialize is dumps
+def test_top_level_dumps_and_str_formatting() -> None:
     rule = StyleRule("body", {"margin": 0, "font_family": ["Inter", generic("sans-serif")]})
     expected = 'body {\n  margin: 0px;\n  font-family: "Inter", sans-serif;\n}'
     assert dumps(rule) == expected
@@ -107,9 +106,40 @@ def test_value_wrappers_eager_validation_and_dimension_unit_formatting() -> None
     for tech in get_args(FontTechKeyword.__value__):
         assert canonicalize("<font-tech>", tech) == tech.lower()
     with pytest.raises(StixisValidationError):
-        FontFace(font_family="Inter", src=[FontSrc(url="foo.ttf", tech="unknown-tech")])
+        FontSrc(url="foo.ttf", tech="unknown-tech")
     with pytest.raises(StixisValidationError):
         canonicalize("<font-tech>", "unknown-tech")
+
+    font_src_cls: Any = FontSrc
+    for bad_kwargs in (
+        {"url": 5},
+        {"url": t"foo.woff2"},
+        {"local": 5},
+        {"local": ""},
+        {"url": "foo.woff2", "format": "bogus"},
+        {"url": "foo.woff2", "format": ""},
+        {"url": "foo.woff2", "format": 123},
+        {"url": "foo.woff2", "tech": "bogus"},
+        {"url": "foo.woff2", "tech": ()},
+        {"url": "foo.woff2", "tech": ["variations", 5]},
+        {"url": "foo.woff2", "tech": b"variations"},
+        {"local": "Inter", "format": "woff2"},
+        {"local": "Inter", "tech": "variations"},
+        {},
+        {"url": "foo.woff2", "local": "Inter"},
+    ):
+        with pytest.raises(StixisValidationError):
+            font_src_cls(**bad_kwargs)
+    assert serialize_value("src", FontSrc(url=""), at_rule="@font-face") == 'url("")'
+    assert serialize_value("src", FontSrc(url=Url("")), at_rule="@font-face") == 'url("")'
+    valid_src = FontSrc(
+        url="foo.woff2",
+        format=Keyword("woff2"),
+        tech=["variations", Keyword("color-COLRv1")],
+    )
+    assert valid_src.tech == ("variations", Keyword("color-COLRv1"))
+    assert hash(valid_src) == hash(valid_src)
+    assert FontSrc(local="Inter").local == "Inter"
 
 
 def test_value_wrapper_subclasses_accepted() -> None:
@@ -131,23 +161,26 @@ def test_value_wrapper_subclasses_accepted() -> None:
 
 def test_serialization_options_validates_fields_in_post_init() -> None:
     options_cls: Any = SerializationOptions
-    with pytest.raises(ValueError, match="quote_char"):
+    assert issubclass(StixisError, ValueError)
+    with pytest.raises(StixisError, match="quote_char"):
         options_cls(quote_char="x")
-    with pytest.raises(ValueError, match="quote_char"):
+    with pytest.raises(StixisError, match="quote_char"):
         options_cls(quote_char="")
-    with pytest.raises(ValueError, match="font_face_stretch_alias"):
+    with pytest.raises(StixisError, match="font_face_stretch_alias"):
         options_cls(font_face_stretch_alias="invalid")
-    with pytest.raises(ValueError, match="font_face_stretch_alias"):
+    with pytest.raises(StixisError, match="font_face_stretch_alias"):
         options_cls(font_face_stretch_alias="both")
-    with pytest.raises(ValueError, match="min_engines"):
+    with pytest.raises(StixisError, match="min_engines"):
         options_cls(min_engines="2")
-    with pytest.raises(ValueError, match="min_engines"):
+    with pytest.raises(StixisError, match="min_engines"):
         SerializationOptions(min_engines=True)
-    with pytest.raises(ValueError, match="min_engines"):
+    with pytest.raises(StixisError, match="min_engines"):
         SerializationOptions(min_engines=-1)
-    with pytest.raises(ValueError, match="min_engines"):
+    with pytest.raises(StixisError, match="min_engines"):
         SerializationOptions(min_engines=4)
-    with pytest.raises(ValueError, match="extra_properties"):
+    with pytest.raises(StixisError, match="always_quote_family_name"):
+        options_cls(always_quote_family_name=1)
+    with pytest.raises(StixisError, match="extra_properties"):
         options_cls(extra_properties={"width"})
 
 
@@ -236,15 +269,21 @@ def test_compact_urange_cascade_shadowing() -> None:
     target = [0x3041, 0x3042, 0x3045]
     assert compact_urange(target, [], max_gap=0x10) == "U+3041-3045"
     assert compact_urange(target, [0x3043], max_gap=0x10) == "U+3041-3042, U+3045"
+    assert (
+        compact_urange(
+            codepoints=[0x3045, 0x3041, 0x3042], forbidden={0x3044, 0x3043}, max_gap=0x10
+        )
+        == "U+3041-3042, U+3045"
+    )
 
     with pytest.raises(StixisValidationError):
         compact_urange([True])
     with pytest.raises(StixisValidationError):
         compact_urange([False])
     with pytest.raises(StixisValidationError):
-        compact_urange([0x3041, 0x3042], forbidden_sorted=[False])
+        compact_urange([0x3041, 0x3042], forbidden=[False])
     with pytest.raises(StixisValidationError):
-        compact_urange([0x3041, 0x3042], forbidden_sorted=cast(Any, ["bad"]))
+        compact_urange([0x3041, 0x3042], forbidden=cast(Any, ["bad"]))
     with pytest.raises(StixisValidationError):
         compact_urange([0x3041], max_gap=-1)
     with pytest.raises(StixisValidationError):
@@ -724,3 +763,21 @@ def test_serialize_value_id_selector_and_nested_targets() -> None:
     assert serialize_value("<hex-color>", "#123") == "#123"
     assert serialize_value("<hex-color>", "#AbC") == "#abc"
     assert serialize_value("color", "#123456") == "#123456"
+
+
+def test_stixis_validation_error_pickle_roundtrip() -> None:
+    import pickle
+
+    default_err = StixisValidationError("font-weight", "<number [1,1000]>", 2000)
+    custom_err = StixisValidationError("comment", "/* ... */", "bad */", "custom message")
+    noted_err = StixisValidationError("color", "<color>", "bogus")
+    noted_err.add_note("file.css:2")
+    for err in (default_err, custom_err, noted_err):
+        for proto in range(pickle.HIGHEST_PROTOCOL + 1):
+            restored = pickle.loads(pickle.dumps(err, protocol=proto))
+            assert type(restored) is StixisValidationError
+            assert restored.target == err.target
+            assert restored.expected_syntax == err.expected_syntax
+            assert restored.invalid_value == err.invalid_value
+            assert str(restored) == str(err)
+            assert getattr(restored, "__notes__", None) == getattr(err, "__notes__", None)

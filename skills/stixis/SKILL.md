@@ -43,14 +43,13 @@ from stixis import (
     generic,
     parse_urange,
     parse_urange_codepoints,
-    serialize,
     serialize_declarations,
     serialize_value,
     using_options,
 )
 ```
 
-* `dumps(node_or_nodes, *, minify: bool = False, options: SerializationOptions | None = None) -> str` (alias: `serialize`): Render a `StyleSheet`, a single `Rule`, or an iterable of `Rule` nodes.
+* `dumps(node_or_nodes, *, minify: bool = False, options: SerializationOptions | None = None) -> str`: Render a `StyleSheet`, a single `Rule`, or an iterable of `Rule` nodes.
 * `FontFace(descriptors=None, *, comment=None, options=None, **kw_descriptors) -> AtRule`: Typed `@font-face` constructor backed by `FontFaceDescriptors` (`TypedDict`). Accepts `snake_case` keyword arguments (`font_family`, `font_style`, `font_weight`, `font_width`, `font_display`, `src`, `unicode_range`, `size_adjust`, `ascent_override`, `descent_override`, `line_gap_override`, `font_feature_settings`, `font_variation_settings`).
 * `StyleRule(selector, declarations=(), *, rules=(), comment=None, options=None)`: Frozen style rule node. Normalizes `declarations` into an immutable `tuple[tuple[str, Any] | RawDeclaration, ...]`, `rules` into `tuple[Rule, ...]`, and sequence `selector` into `tuple[str, ...]` in `__post_init__` so nodes are hashable and isolated from later caller mutations.
 * `AtRule(name, prelude=None, *, descriptors=None, rules=(), comment=None, statement=False, options=None)`: Frozen `@` rule node. Normalizes `descriptors` (when provided) into `tuple[tuple[str, Any] | RawDeclaration, ...]`, `rules` into `tuple[Rule, ...]`, and mutable `prelude` containers into immutable `Sequence` / `Mapping` snapshots in `__post_init__`. Block descriptors are validated for descriptor-bearing at-rules (`@font-face`, `@font-palette-values`, `@property`, `@counter-style`, `@color-profile`, `@page`, `@view-transition`, `@function`); `@media` and `@container` prelude query features (`hover`, `inline-size`, etc.) are not accepted as block descriptors.
@@ -83,18 +82,18 @@ from stixis import (
 * **`unicode-range` (`<urange>#`) vs singular `<urange>` and range compaction.**
   * `@font-face` `unicode_range=[0x3000, (0x3040, 0x309F)]`, `set[int]`, or `Sequence[int]` (`<urange>#`) formats as `"U+3000, U+3040-309F"`. Contiguous integers in a `set[int]`, `list[int]`, or `tuple[int, ...]` merge into ranges (`[0x3041, 0x3042, 0x3043]` formats as `"U+3041-3043"`). Pass `coalesce=True` to `format_urange` or `parse_urange` to sort and merge intervals across mixed sequences or raw CSS strings.
   * Singular `<urange>` / `<unicode-range-token>` targets accept one range (`"u+0041"`, code point `int` `0x41`, or `(0x3040, 0x309F)`) and reject comma-separated strings and multi-item containers with `StixisValidationError`.
-  * For multi-slice `@font-face` rules, call `compact_urange(sorted_target_cps, forbidden_sorted, max_gap=0x80)`. `forbidden_sorted` is the sorted list of code points present in later slices (`all_font_cps - current_slice_cps`), and `max_gap` is the maximum missing code point count (`cp - prev_end - 1 <= max_gap`). This bridges gaps up to `max_gap` without shadowing code points in later `@font-face` rules.
+  * For multi-slice `@font-face` rules, call `compact_urange(codepoints, forbidden, max_gap=0x80)`. `forbidden` is the iterable of code points present in later slices (`all_font_cps - current_slice_cps`), and `max_gap` is the maximum missing code point count (`cp - prev_end - 1 <= max_gap`). This bridges gaps up to `max_gap` without shadowing code points in later `@font-face` rules.
 
 ## PEP 750 `Template` (`t"..."`) usage
 
 Use Python 3.14+ `t"..."` templates for CSS comments (`CommentNode`, `comment=`, `header_comment=`, and `rules=[t"..."]`):
 
-* **Comments.** `comment=t"[{slice_id}] {description} ({size_kb:.1f} KB)"` replaces `*/` inside interpolated values with `* /` and normalizes newlines to spaces so interpolated strings cannot close `/* ... */` early.
+* **Comments.** `comment=t"[{slice_id}] {description} ({size_kb:.1f} KB)"` replaces `*/` inside interpolated values with `* /` and normalizes newlines to spaces so interpolated strings cannot close `/* ... */` early. `CommentNode`, `StyleRule`, `AtRule`, and `StyleSheet` compare and hash `Template` comments by their template structure and evaluated interpolation values (preserving option-sensitive `Url` and `LocalFont` values) rather than `Template` object identity; AST equality still distinguishes unnormalized constructor inputs such as `font_size` vs `font-size` or `options=None` vs an explicit `SerializationOptions()`.
 * **Rejected outside comments.** Passing `Template` in CSS value, selector, or prelude positions raises `StixisValidationError`; use `FontSrc`, `Url`, `LocalFont`, structured value wrappers (`Px`, `Rem`, `Deg`, `Pct`), or `str` instead.
 
 ## Presets (`SerializationOptions`)
 
-`SerializationOptions` validates all fields in `__post_init__` and raises `ValueError` on invalid `quote_char`, `font_face_stretch_alias`, boolean flags, `min_engines` outside `0..3` (or `bool`), or non-`frozenset[str]` `extra_properties`.
+`SerializationOptions` validates all fields in `__post_init__` and raises `StixisError` (a `ValueError` subclass) on invalid `quote_char`, `font_face_stretch_alias`, boolean flags, `min_engines` outside `0..3` (or `bool`), or non-`frozenset[str]` `extra_properties`.
 
 * `SerializationOptions()` (default): double quotes `"`, `<family-name>` always quoted, `font-width` descriptor name, unquoted `format(woff2)`, `min_engines=2`.
 * `SerializationOptions.cleome(min_engines=...)`: single quotes `'`, `@font-face` outputs `font-stretch` instead of `font-width`, and quotes `format('woff2')`.

@@ -333,8 +333,8 @@ def format_urange(
 
 
 def compact_urange(
-    sorted_target_cps: Iterable[int],
-    forbidden_sorted: Sequence[int] = (),
+    codepoints: Iterable[int],
+    forbidden: Iterable[int] = (),
     *,
     max_gap: int = 0x80,
     options: SerializationOptions = DEFAULT_OPTIONS,
@@ -343,30 +343,30 @@ def compact_urange(
 
     `max_gap` specifies the maximum number of missing code points between two target code points
     (`cp - prev_end - 1 <= max_gap`) that may be bridged into a single interval when no code point
-    in `forbidden_sorted` lies inside `(prev_end, cp)`.
+    in `forbidden` lies inside `(prev_end, cp)`.
     """
     if isinstance(max_gap, bool) or not isinstance(max_gap, int) or max_gap < 0:
         raise StixisValidationError("unicode-range", "<urange>#", max_gap)
-    if isinstance(sorted_target_cps, (str, bytes)) or not isinstance(sorted_target_cps, Iterable):
-        raise StixisValidationError("unicode-range", "<urange>#", sorted_target_cps)
-    if isinstance(forbidden_sorted, (str, bytes)) or not isinstance(forbidden_sorted, Iterable):
-        raise StixisValidationError("unicode-range", "<urange>#", forbidden_sorted)
+    if isinstance(codepoints, (str, bytes)) or not isinstance(codepoints, Iterable):
+        raise StixisValidationError("unicode-range", "<urange>#", codepoints)
+    if isinstance(forbidden, (str, bytes)) or not isinstance(forbidden, Iterable):
+        raise StixisValidationError("unicode-range", "<urange>#", forbidden)
 
     raw_cps: set[int] = set()
-    for cp in sorted_target_cps:
+    for cp in codepoints:
         if isinstance(cp, bool) or not isinstance(cp, int) or cp < 0 or cp > MAX_CODEPOINT:
             raise StixisValidationError("unicode-range", "<urange>#", cp)
         raw_cps.add(cp)
     if not raw_cps:
-        raise StixisValidationError("unicode-range", "<urange>#", sorted_target_cps)
+        raise StixisValidationError("unicode-range", "<urange>#", codepoints)
     cps = sorted(raw_cps)
 
     forbidden_set: list[int] = []
-    for fcp in forbidden_sorted:
+    for fcp in forbidden:
         if isinstance(fcp, bool) or not isinstance(fcp, int) or fcp < 0 or fcp > MAX_CODEPOINT:
             raise StixisValidationError("unicode-range", "<urange>#", fcp)
         forbidden_set.append(fcp)
-    forbidden = sorted(forbidden_set)
+    forbidden_sorted = sorted(forbidden_set)
 
     intervals: list[tuple[int, int]] = []
     cur_start = cur_end = cps[0]
@@ -377,8 +377,8 @@ def compact_urange(
             cur_end = cp
             continue
         if gap <= max_gap:
-            idx = bisect.bisect_right(forbidden, cur_end)
-            if idx >= len(forbidden) or forbidden[idx] >= cp:
+            idx = bisect.bisect_right(forbidden_sorted, cur_end)
+            if idx >= len(forbidden_sorted) or forbidden_sorted[idx] >= cp:
                 cur_end = cp
                 continue
         intervals.append((cur_start, cur_end))

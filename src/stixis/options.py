@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from stixis._generated.specs import DEFAULT_MIN_ENGINES
+from stixis.errors import StixisError
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,9 +24,9 @@ class SerializationOptions:
 
     def __post_init__(self) -> None:
         if self.quote_char not in ('"', "'"):
-            raise ValueError(f"quote_char must be '\"' or \"'\", got {self.quote_char!r}")
+            raise StixisError(f"quote_char must be '\"' or \"'\", got {self.quote_char!r}")
         if self.font_face_stretch_alias not in ("font-width", "font-stretch"):
-            raise ValueError(
+            raise StixisError(
                 "font_face_stretch_alias must be 'font-width' or 'font-stretch', "
                 f"got {self.font_face_stretch_alias!r}"
             )
@@ -34,7 +35,7 @@ class SerializationOptions:
             or not isinstance(self.min_engines, int)
             or not (0 <= self.min_engines <= 3)
         ):
-            raise ValueError(f"min_engines must be an int in 0..3, got {self.min_engines!r}")
+            raise StixisError(f"min_engines must be an int in 0..3, got {self.min_engines!r}")
         for bool_field in (
             "always_quote_family_name",
             "normalize_zero_oblique",
@@ -42,11 +43,11 @@ class SerializationOptions:
         ):
             val = getattr(self, bool_field)
             if type(val) is not bool:
-                raise ValueError(f"{bool_field} must be a bool, got {val!r}")
+                raise StixisError(f"{bool_field} must be a bool, got {val!r}")
         if not isinstance(self.extra_properties, frozenset) or not all(
             isinstance(p, str) for p in self.extra_properties
         ):
-            raise ValueError(
+            raise StixisError(
                 f"extra_properties must be a frozenset[str], got {self.extra_properties!r}"
             )
 

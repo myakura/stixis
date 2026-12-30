@@ -47,7 +47,7 @@ class FontSrc:
     url: str | Url | None = None
     local: str | None = None
     format: str | Keyword | None = None
-    tech: str | Sequence[str | Keyword] | None = None
+    tech: str | Keyword | Sequence[str | Keyword] | None = None
 
     def __post_init__(self) -> None:
         if (self.url is None) == (self.local is None):
@@ -57,15 +57,30 @@ class FontSrc:
                 self,
                 "FontSrc requires exactly one of `url` or `local`.",
             )
-        if self.local is not None and (self.format is not None or self.tech is not None):
-            raise StixisValidationError(
-                "src",
-                "<font-src-list>",
-                self,
-                "local() font sources cannot have format() or tech() modifiers.",
-            )
-        if isinstance(self.tech, Sequence) and not isinstance(self.tech, (str, bytes, tuple)):
-            object.__setattr__(self, "tech", tuple(self.tech))
+        if self.local is not None:
+            if self.format is not None or self.tech is not None:
+                raise StixisValidationError(
+                    "src",
+                    "<font-src-list>",
+                    self,
+                    "local() font sources cannot have format() or tech() modifiers.",
+                )
+            if not isinstance(self.local, str) or not self.local:
+                raise StixisValidationError("src", "<font-src>", self.local)
+            _serialize_local_font(self.local, target="src")
+            return
+
+        if isinstance(self.url, (str, Url)):
+            serialize_url(self.url)
+        else:
+            raise StixisValidationError("src", "<font-src>", self.url)
+
+        if self.format is not None:
+            serialize_font_format(self.format, target="src")
+        if self.tech is not None:
+            if isinstance(self.tech, Sequence) and not isinstance(self.tech, (str, bytes, tuple)):
+                object.__setattr__(self, "tech", tuple(self.tech))
+            serialize_font_tech(self.tech, target="src")
 
 
 def serialize_font_format(
