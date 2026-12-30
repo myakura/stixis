@@ -161,64 +161,6 @@ def _expect_invalid_raises(
     return WptFailure(suite, target, raw_css, None, f"accepted as {got!r}")
 
 
-def _expect_valid_matches(
-    suite: str,
-    target: str,
-    raw_css: str,
-    expected: str | None,
-    *,
-    at_rule: str | None = None,
-    options: SerializationOptions | None = None,
-    report_target: str | None = None,
-) -> WptFailure | None:
-    """Return a `WptFailure` if `raw_css` raises `StixisError` or does not match `expected`."""
-    label = target if report_target is None else report_target
-    try:
-        got = canonicalize(target, raw_css, at_rule=at_rule, options=options)
-    except StixisError as exc:
-        return WptFailure(suite, label, raw_css, expected, f"raised {exc}")
-    if expected is not None and got != expected:
-        return WptFailure(suite, label, raw_css, expected, f"got {got!r}")
-    return None
-
-
-def _check_property_suite_xfails(
-    suite_name: str,
-    suite: gen_wpt_tests.PropertySuiteExtraction,
-    committed_mod: object,
-    *,
-    options: SerializationOptions,
-    failures: list[WptFailure],
-) -> tuple[set[tuple[str, str, str]], set[tuple[str, str]]]:
-    known_v = {
-        (p, v, e) for p, v, e, _r in getattr(committed_mod, "XFAIL_VALID_PROPERTY_CASES", ())
-    }
-    known_i = {(p, v) for p, v, _r in getattr(committed_mod, "XFAIL_INVALID_PROPERTY_CASES", ())}
-    reported_v: set[tuple[str, str, str]] = set()
-    reported_i: set[tuple[str, str]] = set()
-
-    for prop, raw_css, expected, _reason in suite.xfail_valid:
-        if (prop, raw_css, expected) in known_v:
-            continue
-        exp_str = expected if isinstance(expected, str) else expected[0]
-        reported_v.add((prop, raw_css, exp_str))
-        try:
-            got = canonicalize(prop, raw_css, options=options)
-            failures.append(WptFailure(suite_name, prop, raw_css, exp_str, f"got {got!r}"))
-        except StixisError as exc:
-            failures.append(WptFailure(suite_name, prop, raw_css, exp_str, f"raised {exc}"))
-
-    for prop, raw_css, _reason in suite.xfail_invalid:
-        if (prop, raw_css) in known_i:
-            continue
-        reported_i.add((prop, raw_css))
-        failure = _expect_invalid_raises(f"{suite_name}-invalid", prop, raw_css, options=options)
-        if failure is not None:
-            failures.append(failure)
-
-    return reported_v, reported_i
-
-
 def _check_wpt_cases(
     wpt_dir: Path,
     *,
@@ -230,13 +172,61 @@ def _check_wpt_cases(
     failures: list[WptFailure] = []
     opts = SerializationOptions.cssom(min_engines=min_engines)
 
+    def _check_valid(
+        suite: str,
+        target: str,
+        raw_css: str,
+        expected: str | None,
+        *,
+        at_rule: str | None = None,
+        options: SerializationOptions | None = None,
+    ) -> None:
+        label = f"{at_rule}/{target}" if at_rule else target
+        try:
+            got = canonicalize(target, raw_css, at_rule=at_rule, options=options)
+        except StixisError as exc:
+            failures.append(WptFailure(suite, label, raw_css, expected, f"raised {exc}"))
+            return
+        if expected is not None and got != expected:
+            failures.append(WptFailure(suite, label, raw_css, expected, f"got {got!r}"))
+
+    def _check_suite_xfails(
+        suite_name: str,
+        suite: gen_wpt_tests.PropertySuiteExtraction,
+        committed_mod: object,
+    ) -> tuple[set[tuple[str, str, str]], set[tuple[str, str]]]:
+        known_v = {
+            (p, v, e) for p, v, e, _r in getattr(committed_mod, "XFAIL_VALID_PROPERTY_CASES", ())
+        }
+        known_i = {
+            (p, v) for p, v, _r in getattr(committed_mod, "XFAIL_INVALID_PROPERTY_CASES", ())
+        }
+        reported_v: set[tuple[str, str, str]] = set()
+        reported_i: set[tuple[str, str]] = set()
+        for prop, raw_css, expected, _reason in suite.xfail_valid:
+            if (prop, raw_css, expected) in known_v:
+                continue
+            exp_str = expected if isinstance(expected, str) else expected[0]
+            reported_v.add((prop, raw_css, exp_str))
+            try:
+                got = canonicalize(prop, raw_css, options=opts)
+                failures.append(WptFailure(suite_name, prop, raw_css, exp_str, f"got {got!r}"))
+            except StixisError as exc:
+                failures.append(WptFailure(suite_name, prop, raw_css, exp_str, f"raised {exc}"))
+        for prop, raw_css, _reason in suite.xfail_invalid:
+            if (prop, raw_css) in known_i:
+                continue
+            reported_i.add((prop, raw_css))
+            failure = _expect_invalid_raises(f"{suite_name}-invalid", prop, raw_css, options=opts)
+            if failure is not None:
+                failures.append(failure)
+        return reported_v, reported_i
+
     suites = gen_wpt_tests.extract_all_wpt_suites(wpt_dir, min_engines=min_engines)
     urange_v = suites.urange_valid
     urange_i = suites.urange_invalid
     for raw_css, expected in urange_v:
-        failure = _expect_valid_matches("urange", "<urange>", raw_css, expected)
-        if failure is not None:
-            failures.append(failure)
+        _check_valid("urange", "<urange>", raw_css, expected)
     for raw_css in urange_i:
         failure = _expect_invalid_raises("urange-invalid", "<urange>", raw_css)
         if failure is not None:
@@ -244,25 +234,11 @@ def _check_wpt_cases(
 
     ff_ser = suites.font_family
     for raw_css, expected in ff_ser:
-        failure = _expect_valid_matches(
-            "font-family", "font-family", raw_css, expected, options=opts
-        )
-        if failure is not None:
-            failures.append(failure)
+        _check_valid("font-family", "font-family", raw_css, expected, options=opts)
 
     ff_suite = suites.font_face
     for desc, raw_css, expected in ff_suite.valid:
-        failure = _expect_valid_matches(
-            "@font-face",
-            desc,
-            raw_css,
-            expected,
-            at_rule="@font-face",
-            options=opts,
-            report_target=f"@font-face/{desc}",
-        )
-        if failure is not None:
-            failures.append(failure)
+        _check_valid("@font-face", desc, raw_css, expected, at_rule="@font-face", options=opts)
     for desc, raw_css in ff_suite.invalid:
         failure = _expect_invalid_raises(
             "@font-face-invalid",
@@ -277,15 +253,13 @@ def _check_wpt_cases(
     fonts_suite = suites.css_fonts
     from tests._generated import test_wpt_css_fonts as committed_fonts
 
-    _check_property_suite_xfails(
-        "css-fonts", fonts_suite, committed_fonts, options=opts, failures=failures
-    )
+    _check_suite_xfails("css-fonts", fonts_suite, committed_fonts)
 
     broad_suite = suites.broad_css
     from tests._generated import test_wpt_css_properties as committed_broad
 
-    reported_broad_v, reported_broad_i = _check_property_suite_xfails(
-        "css-properties", broad_suite, committed_broad, options=opts, failures=failures
+    reported_broad_v, reported_broad_i = _check_suite_xfails(
+        "css-properties", broad_suite, committed_broad
     )
 
     new_broad_v_set = set(broad_suite.valid)
@@ -298,9 +272,7 @@ def _check_wpt_cases(
             raw_css,
             expected,
         ) not in reported_broad_v:
-            failure = _expect_valid_matches("css-properties", prop, raw_css, expected, options=opts)
-            if failure is not None:
-                failures.append(failure)
+            _check_valid("css-properties", prop, raw_css, expected, options=opts)
     for prop, raw_css in committed_broad.INVALID_PROPERTY_CASES:
         if not is_property_enabled(prop, opts):
             continue
@@ -486,18 +458,21 @@ def analyze_upstream(
     for aname in sorted(set(old_preludes) | set(new_preludes)):
         _inspect_target(aname, "prelude", old_preludes.get(aname), new_preludes.get(aname))
 
-    expected_spec_files = gen_specs.build_expected_spec_files(
-        units_by_type,
-        properties,
-        values,
-        atrules,
-        engine_counts=engine_counts,
-        support_cfg=patches.get("support", {}),
-        relative_color_channels=relative_color_channels,
-    )
-    specs_changed = any(
-        not p.is_file() or p.read_text(encoding="utf-8") != content
-        for p, content in expected_spec_files.items()
+    gen_dir = REPO_ROOT / "src" / "stixis" / "_generated"
+    specs_changed = (
+        (gen_dir / "units.py").read_text(encoding="utf-8")
+        != gen_specs.format_units_py(units_by_type)
+        or (gen_dir / "specs.py").read_text(encoding="utf-8")
+        != gen_specs.format_specs_py(
+            properties,
+            values,
+            atrules,
+            engine_counts=engine_counts,
+            support_cfg=patches.get("support", {}),
+            relative_color_channels=relative_color_channels,
+        )
+        or (gen_dir / "types.py").read_text(encoding="utf-8")
+        != gen_specs.format_types_py(properties, values, atrules)
     )
 
     saved_counts = getattr(current_specs, "PROPERTY_ENGINE_COUNTS", frozendict())

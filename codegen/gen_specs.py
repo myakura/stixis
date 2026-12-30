@@ -47,13 +47,15 @@ _UNIT_CONST_NAMES: dict[str, str] = {
 }
 
 
-def _spec_sort_key(path: Path) -> tuple[str, int, str]:
+def _spec_sort_key(path: Path, priority_order: list[str]) -> tuple[int, str, int, str]:
+    fname = path.name
+    prio = priority_order.index(fname) if fname in priority_order else len(priority_order)
     stem = path.stem
     m = re.match(r"^(.*?)(?:-(\d+))?$", stem)
     assert m is not None
     base = m.group(1)
     level = int(m.group(2)) if m.group(2) else 0
-    return (base, level, path.name)
+    return (prio, base, level, fname)
 
 
 def _extract_subvalue_keywords(subvalues: list[dict[str, Any]]) -> list[str]:
@@ -64,60 +66,6 @@ def _extract_subvalue_keywords(subvalues: list[dict[str, Any]]) -> list[str]:
             if val and " " not in val and val not in out:
                 out.append(val)
     return out
-
-
-def _can_overwrite(
-    current_owner: str | None,
-    new_owner: str,
-    superseded_by: Mapping[str, set[str]],
-) -> bool:
-    return current_owner is None or current_owner not in superseded_by.get(new_owner, ())
-
-
-def _register_value_entry(
-    vname: str,
-    entry: dict[str, Any],
-    values_map: dict[str, str],
-    value_owners: dict[str, str],
-    spec_name: str,
-    superseded_by: Mapping[str, set[str]],
-) -> None:
-    if entry.get("value"):
-        if _can_overwrite(value_owners.get(vname), spec_name, superseded_by):
-            values_map[vname] = entry["value"]
-            value_owners[vname] = spec_name
-        if not vname.startswith("<"):
-            ang = f"<{vname}>"
-            if _can_overwrite(value_owners.get(ang), spec_name, superseded_by):
-                values_map[ang] = entry["value"]
-                value_owners[ang] = spec_name
-    elif vname.startswith("<") and vname not in values_map and entry.get("values"):
-        kws = _extract_subvalue_keywords(entry["values"])
-        if kws:
-            values_map[vname] = " | ".join(kws)
-            value_owners[vname] = spec_name
-
-
-def _collect_nested_types(
-    items: list[dict[str, Any]],
-    values_map: dict[str, str],
-    *,
-    value_owners: dict[str, str],
-    spec_name: str,
-    superseded_by: Mapping[str, set[str]],
-) -> None:
-    for sv in items:
-        vname = sv.get("name", "")
-        if sv.get("type", "") in ("type", "function") and vname:
-            _register_value_entry(vname, sv, values_map, value_owners, spec_name, superseded_by)
-        if "values" in sv:
-            _collect_nested_types(
-                sv["values"],
-                values_map,
-                value_owners=value_owners,
-                spec_name=spec_name,
-                superseded_by=superseded_by,
-            )
 
 
 def _is_shipping_unprefixed_statement(stmt: Any) -> bool:
@@ -251,13 +199,14 @@ def load_and_merge_specs(
         raise FileNotFoundError(f"No JSON files found in {webref_dir}")
 
     delta_cfg = patches.get("delta_merges", {})
+    priority_order: list[str] = delta_cfg.get("order", [])
     supersedes_cfg: dict[str, list[str]] = delta_cfg.get("supersedes", {})
     superseded_by: dict[str, set[str]] = {}
     for auth_spec, old_specs in supersedes_cfg.items():
         for old_spec in old_specs:
             superseded_by.setdefault(old_spec, set()).add(auth_spec)
 
-    json_files.sort(key=_spec_sort_key)
+    json_files.sort(key=lambda p: _spec_sort_key(p, priority_order))
 
     units_by_type: dict[str, set[str]] = {unit_type: set() for unit_type in _UNIT_CONST_NAMES}
 
@@ -275,6 +224,33 @@ def load_and_merge_specs(
     descriptor_owners: dict[tuple[str, str], str] = {}
     relative_color_channels: dict[str, set[str]] = {}
     channel_owners: dict[str, str] = {}
+
+    def _can_overwrite(current_owner: str | None, new_owner: str) -> bool:
+        return current_owner is None or current_owner not in superseded_by.get(new_owner, ())
+
+    def _register_value_entry(vname: str, entry: dict[str, Any], spec_name: str) -> None:
+        if entry.get("value"):
+            if _can_overwrite(value_owners.get(vname), spec_name):
+                values[vname] = entry["value"]
+                value_owners[vname] = spec_name
+            if not vname.startswith("<"):
+                ang = f"<{vname}>"
+                if _can_overwrite(value_owners.get(ang), spec_name):
+                    values[ang] = entry["value"]
+                    value_owners[ang] = spec_name
+        elif vname.startswith("<") and vname not in values and entry.get("values"):
+            kws = _extract_subvalue_keywords(entry["values"])
+            if kws:
+                values[vname] = " | ".join(kws)
+                value_owners[vname] = spec_name
+
+    def _collect_nested_types(items: list[dict[str, Any]], spec_name: str) -> None:
+        for sv in items:
+            vname = sv.get("name", "")
+            if sv.get("type", "") in ("type", "function") and vname:
+                _register_value_entry(vname, sv, spec_name)
+            if "values" in sv:
+                _collect_nested_types(sv["values"], spec_name)
 
     for jf in json_files:
         spec_name = jf.name
@@ -299,83 +275,59 @@ def load_and_merge_specs(
                     for kw in _extract_subvalue_keywords(v.get("values", []))
                     if kw.isascii() and kw.isalpha()
                 ]
-                if ch_kws and _can_overwrite(channel_owners.get(fn_name), spec_name, superseded_by):
+                if ch_kws and _can_overwrite(channel_owners.get(fn_name), spec_name):
                     relative_color_channels[fn_name] = set(ch_kws)
                     channel_owners[fn_name] = spec_name
 
-            if not v.get("value") and v.get("newValues"):
+            if v.get("value"):
+                _register_value_entry(vname, v, spec_name)
+            elif v.get("newValues"):
                 value_new_values.setdefault(vname, []).append((spec_name, v["newValues"]))
             else:
-                _register_value_entry(vname, v, values, value_owners, spec_name, superseded_by)
+                _register_value_entry(vname, v, spec_name)
 
-            _collect_nested_types(
-                v.get("values", []),
-                values,
-                value_owners=value_owners,
-                spec_name=spec_name,
-                superseded_by=superseded_by,
-            )
+            _collect_nested_types(v.get("values", []), spec_name)
 
         for p in data.get("properties", []):
             pname = p["name"]
             if p.get("value"):
-                if _can_overwrite(property_owners.get(pname), spec_name, superseded_by):
+                if _can_overwrite(property_owners.get(pname), spec_name):
                     properties[pname] = p["value"]
                     property_owners[pname] = spec_name
             elif p.get("newValues"):
                 property_new_values.setdefault(pname, []).append((spec_name, p["newValues"]))
-            elif p.get("legacyAliasOf") and _can_overwrite(
-                property_owners.get(pname), spec_name, superseded_by
-            ):
+            elif p.get("legacyAliasOf") and _can_overwrite(property_owners.get(pname), spec_name):
                 alias_target = p["legacyAliasOf"]
                 properties[pname] = f"<'{alias_target}'>"
                 property_owners[pname] = spec_name
 
-            _collect_nested_types(
-                p.get("values", []),
-                values,
-                value_owners=value_owners,
-                spec_name=spec_name,
-                superseded_by=superseded_by,
-            )
+            _collect_nested_types(p.get("values", []), spec_name)
 
         for a in data.get("atrules", []):
             aname = a["name"]
             atrule_preludes.setdefault(aname, None)
             descs = atrule_descriptors.setdefault(aname, {})
             for d in a.get("descriptors", []):
-                _collect_nested_types(
-                    d.get("values", []),
-                    values,
-                    value_owners=value_owners,
-                    spec_name=spec_name,
-                    superseded_by=superseded_by,
-                )
+                _collect_nested_types(d.get("values", []), spec_name)
                 if d.get("type") in ("at-rule", "discrete", "range"):
                     continue
                 dname = d["name"]
                 dkey = (aname, dname)
                 if d.get("value"):
-                    if _can_overwrite(descriptor_owners.get(dkey), spec_name, superseded_by):
+                    if _can_overwrite(descriptor_owners.get(dkey), spec_name):
                         descs[dname] = d["value"]
                         descriptor_owners[dkey] = spec_name
                 elif (
                     d.get("newValues")
                     and dname in descs
-                    and _can_overwrite(descriptor_owners.get(dkey), spec_name, superseded_by)
+                    and _can_overwrite(descriptor_owners.get(dkey), spec_name)
                 ):
                     descs[dname] += " | " + d["newValues"]
-            _collect_nested_types(
-                a.get("values", []),
-                values,
-                value_owners=value_owners,
-                spec_name=spec_name,
-                superseded_by=superseded_by,
-            )
+            _collect_nested_types(a.get("values", []), spec_name)
 
     for vname, nv_list in value_new_values.items():
         for nv_owner, nv in nv_list:
-            if not _can_overwrite(value_owners.get(vname), nv_owner, superseded_by):
+            if not _can_overwrite(value_owners.get(vname), nv_owner):
                 continue
             values[vname] = _merge_new_values(values.get(vname, ""), nv)
             if not vname.startswith("<"):
@@ -383,7 +335,7 @@ def load_and_merge_specs(
 
     for pname, nv_list in property_new_values.items():
         for nv_owner, nv in nv_list:
-            if not _can_overwrite(property_owners.get(pname), nv_owner, superseded_by):
+            if not _can_overwrite(property_owners.get(pname), nv_owner):
                 continue
             properties[pname] = _merge_new_values(properties.get(pname, ""), nv)
 
@@ -804,32 +756,6 @@ def resolve_default_bcd_dir(patches: dict[str, Any], *, explicit_patches: bool) 
     return None
 
 
-def build_expected_spec_files(
-    units_by_type: dict[str, set[str]],
-    properties: dict[str, str],
-    values: dict[str, str],
-    atrules: Mapping[str, AtRuleSpec],
-    *,
-    engine_counts: Mapping[str, int],
-    support_cfg: Mapping[str, Any],
-    relative_color_channels: Mapping[str, set[str]],
-) -> dict[Path, str]:
-    """Build the mapping from `src/stixis/_generated/*.py` paths to expected file contents."""
-    gen_dir = REPO_ROOT / "src" / "stixis" / "_generated"
-    return {
-        gen_dir / "units.py": format_units_py(units_by_type),
-        gen_dir / "specs.py": format_specs_py(
-            properties,
-            values,
-            atrules,
-            engine_counts=engine_counts,
-            support_cfg=support_cfg,
-            relative_color_channels=relative_color_channels,
-        ),
-        gen_dir / "types.py": format_types_py(properties, values, atrules),
-    }
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="gen_specs.py",
@@ -943,18 +869,24 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
 
-    expected_files = build_expected_spec_files(
-        units_by_type,
-        properties,
-        values,
-        atrules,
-        engine_counts=engine_counts,
-        support_cfg=patches.get("support", {}),
-        relative_color_channels=relative_color_channels,
-    )
+    gen_dir = REPO_ROOT / "src" / "stixis" / "_generated"
     ok = True
-    for out_path, content in expected_files.items():
-        ok &= _write_or_check(out_path, content, args.check)
+    ok &= _write_or_check(gen_dir / "units.py", format_units_py(units_by_type), args.check)
+    ok &= _write_or_check(
+        gen_dir / "specs.py",
+        format_specs_py(
+            properties,
+            values,
+            atrules,
+            engine_counts=engine_counts,
+            support_cfg=patches.get("support", {}),
+            relative_color_channels=relative_color_channels,
+        ),
+        args.check,
+    )
+    ok &= _write_or_check(
+        gen_dir / "types.py", format_types_py(properties, values, atrules), args.check
+    )
 
     if not ok:
         return 1
