@@ -147,6 +147,8 @@ def serialize_font_feature_settings(
         parts = []
         for item in value:
             if isinstance(item, str):
+                if ascii_lower(item) == "normal":
+                    raise StixisValidationError(target, expected_syntax, value)
                 parts.append(
                     _format_single_feature_tag_value(
                         item, None, options=options, target=target, expected_syntax=expected_syntax

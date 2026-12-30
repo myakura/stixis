@@ -16,6 +16,7 @@ from stixis.options import DEFAULT_OPTIONS, SerializationOptions
 from stixis.values import (
     Dimension,
     Keyword,
+    Percentage,
 )
 
 ANGLE_UNITS_LOWER: frozendict[str, str] = LOWER_TO_CANONICAL_UNIT["<angle>"]
@@ -188,10 +189,12 @@ def _serialize_keyword_or_percentage_item(
                 if lower in allowed_keywords:
                     return lower
             elif tok.kind == "percentage" and tok.num is not None:
-                num_str = serialize_number(
-                    tok.num, min_val=min_val, target=target, expected_syntax=expected_syntax
+                return serialize_percentage(
+                    Percentage(tok.num),
+                    min_val=min_val,
+                    target=target,
+                    expected_syntax=expected_syntax,
                 )
-                return f"{num_str}%"
         raise StixisValidationError(target, expected_syntax, item)
     return serialize_percentage(
         item, min_val=min_val, target=target, expected_syntax=expected_syntax

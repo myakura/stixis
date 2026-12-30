@@ -148,12 +148,7 @@ def serialize_single_urange(
         return format_single_urange(start, end)
     if isinstance(value, int):
         return format_single_urange(value, value)
-    if (
-        isinstance(value, tuple)
-        and len(value) == 2
-        and isinstance(value[0], int)
-        and isinstance(value[1], int)
-    ):
+    if isinstance(value, tuple) and len(value) == 2:
         return format_single_urange(value[0], value[1])
     raise StixisValidationError(target, target, value)
 

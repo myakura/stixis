@@ -41,6 +41,7 @@ from stixis._syntax.serialize import (
     CSS_WIDE_KEYWORDS,
     RESERVED_CUSTOM_IDENT_KEYWORDS,
     _serialize_dimension_unit,
+    _whitespace_preserving_separator,
     ascii_lower,
     format_token_sequence,
     serialize_custom_ident,
@@ -53,7 +54,6 @@ from stixis._syntax.serialize import (
     serialize_string,
     serialize_unrestricted_ident,
     serialize_url,
-    token_separator,
 )
 from stixis._syntax.tokenizer import (
     CssToken,
@@ -211,10 +211,11 @@ def _format_urange_token_sequence(
     while pos < n:
         consumed = consume_urange_tokens(tokens, pos)
         tok = tokens[pos]
-        if prev_tok is not None:
-            sep = token_separator(prev_tok, tok)
-            if sep:
-                out.append(sep)
+        if prev_tok is not None and not (
+            prev_tok.kind in ("function", "(", "[")
+            or tok.kind in (")", "]", "comma", "semicolon", "colon")
+        ):
+            out.append(" ")
         if consumed is not None:
             (start, end), next_pos = consumed
             out.append(format_single_urange(start, end))
@@ -536,10 +537,9 @@ class _TokenMatcher:
                 continue
             prev_tok = self.tokens[prev_end - 1]
             cur_tok = self.tokens[start_pos]
-            sep = token_separator(
+            sep = _whitespace_preserving_separator(
                 prev_tok,
                 cur_tok,
-                preserve_whitespace=True,
                 has_ws=cur_tok.ws_before,
                 tok_text=text,
             )

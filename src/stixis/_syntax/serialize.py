@@ -32,6 +32,7 @@ __all__ = [
     "RESERVED_CUSTOM_IDENT_KEYWORDS",
     "_is_valid_dimension_unit",
     "_serialize_dimension_unit",
+    "_whitespace_preserving_separator",
     "ascii_lower",
     "format_token_sequence",
     "serialize_custom_ident",
@@ -45,7 +46,6 @@ __all__ = [
     "serialize_unrestricted_ident",
     "serialize_url",
     "serialize_url_modifier",
-    "token_separator",
     "validate_finite_number",
 ]
 
@@ -286,9 +286,11 @@ def validate_finite_number(
             raise StixisValidationError(target, expected_syntax, value)
     else:
         try:
-            float(value)
+            fval = float(value)
         except OverflowError as exc:
             raise StixisValidationError(target, expected_syntax, value) from exc
+        if not math.isfinite(fval):
+            raise StixisValidationError(target, expected_syntax, value)
     return value
 
 
@@ -534,13 +536,18 @@ def format_token_sequence(
             tok_text = tok.value
 
         if prev is not None:
-            sep = token_separator(
-                prev,
-                tok,
-                preserve_whitespace=preserve_whitespace,
-                has_ws=has_ws,
-                tok_text=tok_text,
-            )
+            if preserve_whitespace:
+                sep = _whitespace_preserving_separator(prev, tok, has_ws=has_ws, tok_text=tok_text)
+            elif prev.kind in ("function", "(", "[") or tok.kind in (
+                ")",
+                "]",
+                "comma",
+                "semicolon",
+                "colon",
+            ):
+                sep = ""
+            else:
+                sep = " "
             if sep:
                 out.append(sep)
 
@@ -550,23 +557,18 @@ def format_token_sequence(
     return "".join(out)
 
 
-def token_separator(
+def _whitespace_preserving_separator(
     prev: CssToken,
     cur: CssToken,
     *,
-    preserve_whitespace: bool = False,
-    has_ws: bool = False,
-    tok_text: str = "",
+    has_ws: bool,
+    tok_text: str,
 ) -> str:
-    """Return the CSS separator (`""`, `" "`, or `"/**/"`) required between adjacent tokens."""
-    if preserve_whitespace:
-        if prev.kind in ("function", "(", "[") or cur.kind in (")", "]", "comma", "semicolon"):
-            return ""
-        if prev.kind == "comma" or has_ws:
-            return " "
-        if _needs_token_boundary_separator(prev, cur, tok_text=tok_text):
-            return "/**/"
+    """Return the CSS separator (`""`, `" "`, or `"/**/"`) between adjacent tokens when preserving whitespace."""
+    if prev.kind in ("function", "(", "[") or cur.kind in (")", "]", "comma", "semicolon"):
         return ""
-    if prev.kind in ("function", "(", "[") or cur.kind in (")", "]", "comma", "semicolon", "colon"):
-        return ""
-    return " "
+    if prev.kind == "comma" or has_ws:
+        return " "
+    if _needs_token_boundary_separator(prev, cur, tok_text=tok_text):
+        return "/**/"
+    return ""
