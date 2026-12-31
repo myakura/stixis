@@ -1951,7 +1951,7 @@ def evaluate_canonicalize(
 
     if target == "unicode-range":
         try:
-            return format_urange(css_text, options=options)
+            return format_urange(css_text)
         except StixisValidationError:
             if allowed_substitutions:
                 urange_tokens = validate_token_stream_safety(
@@ -2091,7 +2091,7 @@ def evaluate_serialize_value(
 
     if target == "unicode-range":
         try:
-            return format_urange(value, options=options)
+            return format_urange(value)
         except StixisValidationError:
             if at_rule is not None and isinstance(value, str):
                 return evaluate_canonicalize(
