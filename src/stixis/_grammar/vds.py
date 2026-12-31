@@ -226,14 +226,12 @@ SUPPORTED_BUILTIN_TYPES: frozenset[str] = frozenset(
     }
 )
 
-_BOUND_VAL_RE = re.compile(r"^([+-]?(?:∞|infinity|\d+(?:\.\d+)?))([a-zA-Z%]*)$", re.IGNORECASE)
+_BOUND_VAL_RE = re.compile(r"^([+-]?\d+(?:\.\d+)?)([a-zA-Z%]*)$")
 
 
 def _parse_bound(raw: str) -> tuple[float | None, str]:
-    s = raw.strip()
-    if s in ("-∞", "-infinity", "-inf"):
-        return None, ""
-    if s in ("∞", "+∞", "infinity", "+infinity", "inf", "+inf"):
+    s = ascii_lower(raw.strip())
+    if s in ("-∞", "-infinity", "-inf", "∞", "+∞", "infinity", "+infinity", "inf", "+inf"):
         return None, ""
     m = _BOUND_VAL_RE.match(s)
     if not m:
@@ -506,9 +504,6 @@ class _VdsParser:
         if kind == "LITERAL":
             return DelimNode(val, omissible=(val == ","))
 
-        if kind == "KEYWORD":
-            return KeywordNode(val)
-
         return KeywordNode(val)
 
 
@@ -543,14 +538,6 @@ def _find_top_level_open_bracket(inner: str) -> int:
 
 def _parse_nonterminal_token(raw: str) -> ValueNode:
     inner = raw[1:-1].strip()
-    whole_type = f"<{inner}>"
-    if whole_type in _BUILTIN_PRIMITIVES:
-        if whole_type == "<signless-integer>":
-            return PrimitiveNode("<integer>", min_val=0, max_val=None)
-        if whole_type == "<signed-integer>":
-            return PrimitiveNode("<integer>", min_val=None, max_val=None)
-        return PrimitiveNode(whole_type)
-
     min_val: float | None = None
     max_val: float | None = None
     min_unit = ""
@@ -715,9 +702,9 @@ def _collect_grammar_calc_functions(
         return _collect_grammar_calc_functions(node.child, specs_lookup, visited)
     if isinstance(node, RefNode):
         out_ref: set[str] = set()
-        if not node.is_property and node.name in ("<anchor()>", "anchor()"):
+        if not node.is_property and node.name == "<anchor()>":
             out_ref.add("anchor")
-        elif not node.is_property and node.name in ("<anchor-size()>", "anchor-size()"):
+        elif not node.is_property and node.name == "<anchor-size()>":
             out_ref.add("anchor-size")
         key = (node.name, node.is_property)
         if key in visited:

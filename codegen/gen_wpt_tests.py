@@ -99,7 +99,7 @@ class WptSuitesExtraction:
 
 
 def _unescape_js_string(raw: str) -> str:
-    """Unescape a JavaScript single- or double-quoted string literal body."""
+    """Unescape a JavaScript quoted string or template literal body."""
     out: list[str] = []
     i = 0
     n = len(raw)
@@ -263,7 +263,6 @@ def _classify_valid_xfail_reason(
     raw_css: str,
     *,
     error: Exception | None,
-    got: str | None,
 ) -> str:
     lower_val = raw_css.lower()
     has_math = any(fn in lower_val for fn in _MATH_FUNCTION_PREFIXES)
@@ -333,7 +332,7 @@ def _evaluate_valid_property_case(
                 prop,
                 val,
                 expected_entry,
-                _classify_valid_xfail_reason(val, error=exc, got=None),
+                _classify_valid_xfail_reason(val, error=exc),
             )
         )
         return
@@ -347,7 +346,7 @@ def _evaluate_valid_property_case(
                     prop,
                     val,
                     expected_entry,
-                    _classify_valid_xfail_reason(val, error=exc, got=got),
+                    _classify_valid_xfail_reason(val, error=exc),
                 )
             )
             return
@@ -361,7 +360,7 @@ def _evaluate_valid_property_case(
                 prop,
                 val,
                 expected_entry,
-                _classify_valid_xfail_reason(val, error=None, got=got),
+                _classify_valid_xfail_reason(val, error=None),
             )
         )
 

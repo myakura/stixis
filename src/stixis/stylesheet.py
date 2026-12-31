@@ -5,7 +5,6 @@ from dataclasses import dataclass, field
 from string.templatelib import Interpolation, Template, convert
 from typing import TYPE_CHECKING, Any, Unpack
 
-from stixis._generated import specs as _specs
 from stixis._generated.specs import (
     ATRULE_DESCRIPTORS,
     ATRULE_PRELUDE_SYNTAXES,
@@ -14,20 +13,23 @@ from stixis._generated.specs import (
 from stixis._generated.types import FontFaceDescriptors
 from stixis._grammar.matcher import evaluate_serialize_value
 from stixis._grammar.targets import (
+    experimental_property_error,
     is_property_enabled,
     normalize_identifier_key,
 )
 from stixis._grammar.vds import compile_value_syntax
 from stixis._syntax.serialize import (
     ascii_lower,
-    serialize_dashed_ident,
     serialize_ident,
     serialize_string,
     serialize_url,
 )
 from stixis._syntax.template import render_css_template
-from stixis._syntax.tokenizer import tokenize_css, validate_token_stream_safety
-from stixis.api import serialize_value
+from stixis._syntax.tokenizer import (
+    _normalize_css_input,
+    tokenize_css,
+    validate_token_stream_safety,
+)
 from stixis.errors import StixisSyntaxError, StixisValidationError
 from stixis.options import (
     DEFAULT_OPTIONS,
@@ -57,12 +59,7 @@ def _render_raw_declaration_value(
     options: SerializationOptions = DEFAULT_OPTIONS,
 ) -> str:
     if not prop.startswith("--") and isinstance(raw_val, str):
-        normalized = (
-            raw_val.replace("\r\n", "\n")
-            .replace("\r", "\n")
-            .replace("\f", "\n")
-            .replace("\x00", "\ufffd")
-        )
+        normalized = _normalize_css_input(raw_val)
         tokens = validate_token_stream_safety(
             normalized,
             forbid_top_level_semicolon=True,
@@ -84,7 +81,7 @@ def _render_raw_declaration_value(
             return raw_val.strip()
         out.append(normalized[cursor:])
         return "".join(out).strip()
-    return serialize_value("--raw", raw_val, options=options)
+    return _serialize_declaration_value("--raw", raw_val, options=options)
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,19 +112,16 @@ class RawDeclaration:
 
 
 def _has_leading_newline(comment: str | Template) -> bool:
-    if isinstance(comment, str):
-        for ch in comment:
-            if ch in ("\n", "\r"):
-                return True
-            if not ch.isspace():
-                return False
-        return False
-    if isinstance(comment, Template) and comment.strings:
-        for ch in comment.strings[0]:
-            if ch in ("\n", "\r"):
-                return True
-            if not ch.isspace():
-                return False
+    text = (
+        comment
+        if isinstance(comment, str)
+        else (comment.strings[0] if isinstance(comment, Template) and comment.strings else "")
+    )
+    for ch in text:
+        if ch in ("\n", "\r"):
+            return True
+        if not ch.isspace():
+            return False
     return False
 
 
@@ -147,6 +141,18 @@ def _comment_equality_key(comment: str | Template | None) -> Any:
             else:
                 parts.append(("val", val))
     return ("template", tuple(parts))
+
+
+def _prepare_optional_comment(
+    comment: str | Template | None,
+    *,
+    options: SerializationOptions,
+) -> tuple[str | Template | None, str | None, Any]:
+    if comment is None:
+        return None, None, None
+    frozen = _freeze_value(comment) if isinstance(comment, Template) else comment
+    rendered = _validate_and_render_comment(frozen, options=options)
+    return frozen, rendered, _comment_equality_key(frozen)
 
 
 @dataclass(frozen=True, slots=True)
@@ -384,7 +390,7 @@ def _validate_and_normalize_declarations(
         prop = normalize_identifier_key(raw_key)
 
         if prop.startswith("--"):
-            if norm_at is not None and norm_at == "@font-face":
+            if norm_at == "@font-face":
                 raise StixisValidationError(
                     f"{norm_at}/{prop}",
                     "descriptor of @font-face",
@@ -397,14 +403,17 @@ def _validate_and_normalize_declarations(
 
         if norm_at is not None:
             descs = ATRULE_DESCRIPTORS.get(norm_at, {})
-            if prop not in descs:
+            syn = descs.get(prop)
+            if syn is None:
                 raise StixisValidationError(
                     f"{norm_at}/{prop}",
                     f"descriptor of {norm_at}",
                     val,
                     f"Unknown descriptor {prop!r} for {norm_at}",
                 )
-            val_str = serialize_value(prop, val, at_rule=norm_at, options=options)
+            val_str = evaluate_serialize_value(
+                prop, syn, compile_value_syntax(syn), val, at_rule=norm_at, options=options
+            )
             if norm_at == "@font-face" and prop in ("font-width", "font-stretch"):
                 if options.font_face_stretch_alias == "font-stretch":
                     normalized_pairs.append(("font-stretch", val_str))
@@ -414,19 +423,15 @@ def _validate_and_normalize_declarations(
                 normalized_pairs.append((prop, val_str))
             continue
 
-        if prop in PROPERTY_SYNTAXES and is_property_enabled(prop, options):
-            val_str = serialize_value(prop, val, options=options)
+        syn = PROPERTY_SYNTAXES.get(prop)
+        if syn is not None:
+            if not is_property_enabled(prop, options):
+                raise experimental_property_error(prop, options, val)
+            val_str = evaluate_serialize_value(
+                prop, syn, compile_value_syntax(syn), val, options=options
+            )
             normalized_pairs.append((prop, val_str))
             continue
-
-        if prop in PROPERTY_SYNTAXES:
-            eng = _specs.PROPERTY_ENGINE_COUNTS.get(prop, 0)
-            raise StixisValidationError(
-                prop,
-                f"CSS property with >= {options.min_engines} browser engines (got {eng})",
-                val,
-                f"Experimental CSS property {prop!r} ({eng} engine(s)) is disabled by min_engines={options.min_engines}; pass SerializationOptions(min_engines={eng}) or extra_properties=frozenset({{{prop!r}}})",
-            )
 
         raise StixisValidationError(
             prop,
@@ -445,7 +450,7 @@ def serialize_declarations(
     minify: bool = False,
     options: SerializationOptions | None = None,
 ) -> str:
-    """Validate and serialize a mapping of CSS declarations (`prop: value;`)."""
+    """Validate and serialize CSS declarations (`prop: value;`) from a mapping or declaration sequence."""
     opts = current_options(options)
     raw_override = active_or_explicit_options(options)
     pairs = _validate_and_normalize_declarations(
@@ -632,14 +637,7 @@ class StyleRule:
             self.declarations, at_rule=None, options=opts, raw_override_options=raw_override
         )
         rules_t = _validate_child_rules(self.rules, options=opts)
-        frozen_comm = (
-            _freeze_value(self.comment) if isinstance(self.comment, Template) else self.comment
-        )
-        comm_s = (
-            _validate_and_render_comment(frozen_comm, options=opts)
-            if frozen_comm is not None
-            else None
-        )
+        frozen_comm, comm_s, comm_key = _prepare_optional_comment(self.comment, options=opts)
         frozen_sel = (
             self.selector
             if isinstance(self.selector, str)
@@ -650,7 +648,7 @@ class StyleRule:
         object.__setattr__(self, "declarations", frozen_decls)
         object.__setattr__(self, "rules", rules_t)
         object.__setattr__(self, "comment", frozen_comm)
-        object.__setattr__(self, "_comment_key", _comment_equality_key(frozen_comm))
+        object.__setattr__(self, "_comment_key", comm_key)
         object.__setattr__(self, "_effective_options", opts)
         object.__setattr__(self, "_selector_str", sel_s)
         object.__setattr__(self, "_decl_pairs", decls)
@@ -762,11 +760,7 @@ class AtRule:
         if len(at_toks) != 1 or at_toks[0].kind != "at-keyword" or not at_toks[0].value:
             raise StixisValidationError("at-rule", "@<ident>", self.name)
         at_ident = ascii_lower(at_toks[0].value)
-        at_name = (
-            f"@{serialize_dashed_ident(at_ident)}"
-            if at_ident.startswith("--")
-            else f"@{serialize_ident(at_ident)}"
-        )
+        at_name = f"@{serialize_ident(at_ident)}"
 
         prelude_s = _validate_at_rule_prelude(at_name, self.prelude, options=opts)
         decls = _validate_and_normalize_declarations(
@@ -785,21 +779,14 @@ class AtRule:
                 _freeze_declarations(self.descriptors) if self.descriptors is not None else rules_t,
                 f"{at_name} with statement=True cannot include descriptors or child rules",
             )
-        frozen_comm = (
-            _freeze_value(self.comment) if isinstance(self.comment, Template) else self.comment
-        )
-        comm_s = (
-            _validate_and_render_comment(frozen_comm, options=opts)
-            if frozen_comm is not None
-            else None
-        )
+        frozen_comm, comm_s, comm_key = _prepare_optional_comment(self.comment, options=opts)
         frozen_decls = None if self.descriptors is None else _freeze_declarations(self.descriptors)
 
         object.__setattr__(self, "prelude", _freeze_value(self.prelude))
         object.__setattr__(self, "descriptors", frozen_decls)
         object.__setattr__(self, "rules", rules_t)
         object.__setattr__(self, "comment", frozen_comm)
-        object.__setattr__(self, "_comment_key", _comment_equality_key(frozen_comm))
+        object.__setattr__(self, "_comment_key", comm_key)
         object.__setattr__(self, "_effective_options", opts)
         object.__setattr__(self, "_at_name", at_name)
         object.__setattr__(self, "_prelude_str", prelude_s)
@@ -833,7 +820,6 @@ class AtRule:
             return rebuilt.format(minify=minify, indent=indent, options=options)
 
         pad = "" if minify else ("  " * indent)
-        inner_pad = "" if minify else ("  " * (indent + 1))
         head = f"{self._at_name} {self._prelude_str}" if self._prelude_str else self._at_name
 
         is_stmt = self.statement or (
@@ -848,10 +834,6 @@ class AtRule:
                 return f"{pad}{self._comment_str}\n{pad}{head};"
             return f"{pad}{head};"
 
-        lines: list[str] = []
-        if self._comment_str and not minify:
-            lines.append(f"{pad}{self._comment_str}")
-
         if minify:
             decl_part = ";".join(f"{k}:{v}" for k, v in self._decl_pairs)
             child_part = "".join(
@@ -860,11 +842,16 @@ class AtRule:
             sep = ";" if (decl_part and child_part) else ""
             return f"{head}{{{decl_part}{sep}{child_part}}}"
 
+        inner_pad = "  " * (indent + 1)
+        lines: list[str] = []
+        if self._comment_str:
+            lines.append(f"{pad}{self._comment_str}")
+
         body_items: list[str] = []
         for k, v in self._decl_pairs:
             body_items.append(f"{inner_pad}{k}: {v};")
         for child in self.rules:
-            body_items.append(child.format(minify=minify, indent=indent + 1, options=eff_opts))
+            body_items.append(child.format(minify=False, indent=indent + 1, options=eff_opts))
 
         if not body_items:
             lines.append(f"{pad}{head} {{}}")
@@ -951,19 +938,10 @@ class StyleSheet:
     def __post_init__(self) -> None:
         opts = current_options(self.options)
         rules_t = _validate_child_rules(self.rules, options=opts)
-        frozen_hdr = (
-            _freeze_value(self.header_comment)
-            if isinstance(self.header_comment, Template)
-            else self.header_comment
-        )
-        hdr_s = (
-            _validate_and_render_comment(frozen_hdr, options=opts)
-            if frozen_hdr is not None
-            else None
-        )
+        frozen_hdr, hdr_s, hdr_key = _prepare_optional_comment(self.header_comment, options=opts)
         object.__setattr__(self, "rules", rules_t)
         object.__setattr__(self, "header_comment", frozen_hdr)
-        object.__setattr__(self, "_header_key", _comment_equality_key(frozen_hdr))
+        object.__setattr__(self, "_header_key", hdr_key)
         object.__setattr__(self, "_effective_options", opts)
         object.__setattr__(self, "_header_str", hdr_s)
 

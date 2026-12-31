@@ -35,13 +35,21 @@ from stixis._grammar.vds import (
 )
 from stixis.errors import StixisError
 
+_UNIT_CONST_NAMES: dict[str, str] = {
+    "<length>": "LENGTH_UNITS",
+    "<angle>": "ANGLE_UNITS",
+    "<time>": "TIME_UNITS",
+    "<frequency>": "FREQUENCY_UNITS",
+    "<resolution>": "RESOLUTION_UNITS",
+    "<flex>": "FLEX_UNITS",
+    "<decibel>": "DECIBEL_UNITS",
+    "<semitones>": "SEMITONES_UNITS",
+}
+
 
 def _spec_sort_key(path: Path, priority_order: list[str]) -> tuple[int, str, int, str]:
     fname = path.name
-    if fname in priority_order:
-        prio = priority_order.index(fname)
-    else:
-        prio = len(priority_order)
+    prio = priority_order.index(fname) if fname in priority_order else len(priority_order)
     stem = path.stem
     m = re.match(r"^(.*?)(?:-(\d+))?$", stem)
     assert m is not None
@@ -58,50 +66,6 @@ def _extract_subvalue_keywords(subvalues: list[dict[str, Any]]) -> list[str]:
             if val and " " not in val and val not in out:
                 out.append(val)
     return out
-
-
-def _collect_nested_types(
-    items: list[dict[str, Any]],
-    values_map: dict[str, str],
-    value_owners: dict[str, str] | None = None,
-    spec_name: str = "",
-    superseded_by: dict[str, set[str]] | None = None,
-) -> None:
-    def _can_set(key: str) -> bool:
-        if value_owners is None or superseded_by is None:
-            return True
-        cur = value_owners.get(key)
-        return cur is None or cur not in superseded_by.get(spec_name, ())
-
-    for sv in items:
-        vname = sv.get("name", "")
-        vtype = sv.get("type", "")
-        if vtype in ("type", "function") and vname:
-            if sv.get("value"):
-                if _can_set(vname):
-                    values_map[vname] = sv["value"]
-                    if value_owners is not None:
-                        value_owners[vname] = spec_name
-                if not vname.startswith("<"):
-                    ang = f"<{vname}>"
-                    if _can_set(ang):
-                        values_map[ang] = sv["value"]
-                        if value_owners is not None:
-                            value_owners[ang] = spec_name
-            elif vname.startswith("<") and vname not in values_map and sv.get("values"):
-                kws = _extract_subvalue_keywords(sv["values"])
-                if kws:
-                    values_map[vname] = " | ".join(kws)
-                    if value_owners is not None:
-                        value_owners[vname] = spec_name
-        if "values" in sv:
-            _collect_nested_types(
-                sv["values"],
-                values_map,
-                value_owners=value_owners,
-                spec_name=spec_name,
-                superseded_by=superseded_by,
-            )
 
 
 def _is_shipping_unprefixed_statement(stmt: Any) -> bool:
@@ -242,21 +206,9 @@ def load_and_merge_specs(
         for old_spec in old_specs:
             superseded_by.setdefault(old_spec, set()).add(auth_spec)
 
-    def _can_overwrite(current_owner: str | None, new_owner: str) -> bool:
-        return current_owner is None or current_owner not in superseded_by.get(new_owner, ())
-
     json_files.sort(key=lambda p: _spec_sort_key(p, priority_order))
 
-    units_by_type: dict[str, set[str]] = {
-        "<length>": set(),
-        "<angle>": set(),
-        "<time>": set(),
-        "<frequency>": set(),
-        "<resolution>": set(),
-        "<flex>": set(),
-        "<decibel>": set(),
-        "<semitones>": set(),
-    }
+    units_by_type: dict[str, set[str]] = {unit_type: set() for unit_type in _UNIT_CONST_NAMES}
 
     for unit_type, extra_list in patches.get("extra_units", {}).items():
         units_by_type.setdefault(unit_type, set()).update(extra_list)
@@ -272,6 +224,33 @@ def load_and_merge_specs(
     descriptor_owners: dict[tuple[str, str], str] = {}
     relative_color_channels: dict[str, set[str]] = {}
     channel_owners: dict[str, str] = {}
+
+    def _can_overwrite(current_owner: str | None, new_owner: str) -> bool:
+        return current_owner is None or current_owner not in superseded_by.get(new_owner, ())
+
+    def _register_value_entry(vname: str, entry: dict[str, Any], spec_name: str) -> None:
+        if entry.get("value"):
+            if _can_overwrite(value_owners.get(vname), spec_name):
+                values[vname] = entry["value"]
+                value_owners[vname] = spec_name
+            if not vname.startswith("<"):
+                ang = f"<{vname}>"
+                if _can_overwrite(value_owners.get(ang), spec_name):
+                    values[ang] = entry["value"]
+                    value_owners[ang] = spec_name
+        elif vname.startswith("<") and vname not in values and entry.get("values"):
+            kws = _extract_subvalue_keywords(entry["values"])
+            if kws:
+                values[vname] = " | ".join(kws)
+                value_owners[vname] = spec_name
+
+    def _collect_nested_types(items: list[dict[str, Any]], spec_name: str) -> None:
+        for sv in items:
+            vname = sv.get("name", "")
+            if sv.get("type", "") in ("type", "function") and vname:
+                _register_value_entry(vname, sv, spec_name)
+            if "values" in sv:
+                _collect_nested_types(sv["values"], spec_name)
 
     for jf in json_files:
         spec_name = jf.name
@@ -301,29 +280,13 @@ def load_and_merge_specs(
                     channel_owners[fn_name] = spec_name
 
             if v.get("value"):
-                if _can_overwrite(value_owners.get(vname), spec_name):
-                    values[vname] = v["value"]
-                    value_owners[vname] = spec_name
-                if not vname.startswith("<"):
-                    ang_name = f"<{vname}>"
-                    if _can_overwrite(value_owners.get(ang_name), spec_name):
-                        values[ang_name] = v["value"]
-                        value_owners[ang_name] = spec_name
+                _register_value_entry(vname, v, spec_name)
             elif v.get("newValues"):
                 value_new_values.setdefault(vname, []).append((spec_name, v["newValues"]))
-            elif vname.startswith("<") and vname not in values and v.get("values"):
-                kws = _extract_subvalue_keywords(v["values"])
-                if kws:
-                    values[vname] = " | ".join(kws)
-                    value_owners[vname] = spec_name
+            else:
+                _register_value_entry(vname, v, spec_name)
 
-            _collect_nested_types(
-                v.get("values", []),
-                values,
-                value_owners=value_owners,
-                spec_name=spec_name,
-                superseded_by=superseded_by,
-            )
+            _collect_nested_types(v.get("values", []), spec_name)
 
         for p in data.get("properties", []):
             pname = p["name"]
@@ -338,26 +301,14 @@ def load_and_merge_specs(
                 properties[pname] = f"<'{alias_target}'>"
                 property_owners[pname] = spec_name
 
-            _collect_nested_types(
-                p.get("values", []),
-                values,
-                value_owners=value_owners,
-                spec_name=spec_name,
-                superseded_by=superseded_by,
-            )
+            _collect_nested_types(p.get("values", []), spec_name)
 
         for a in data.get("atrules", []):
             aname = a["name"]
             atrule_preludes.setdefault(aname, None)
             descs = atrule_descriptors.setdefault(aname, {})
             for d in a.get("descriptors", []):
-                _collect_nested_types(
-                    d.get("values", []),
-                    values,
-                    value_owners=value_owners,
-                    spec_name=spec_name,
-                    superseded_by=superseded_by,
-                )
+                _collect_nested_types(d.get("values", []), spec_name)
                 if d.get("type") in ("at-rule", "discrete", "range"):
                     continue
                 dname = d["name"]
@@ -372,13 +323,7 @@ def load_and_merge_specs(
                     and _can_overwrite(descriptor_owners.get(dkey), spec_name)
                 ):
                     descs[dname] += " | " + d["newValues"]
-            _collect_nested_types(
-                a.get("values", []),
-                values,
-                value_owners=value_owners,
-                spec_name=spec_name,
-                superseded_by=superseded_by,
-            )
+            _collect_nested_types(a.get("values", []), spec_name)
 
     for vname, nv_list in value_new_values.items():
         for nv_owner, nv in nv_list:
@@ -475,16 +420,6 @@ def find_unresolved_refs(
             return [node.name]
         return find_unresolved_refs(compiled, properties, values, visited)
     return [type(node).__name__]
-
-
-def is_node_resolvable(
-    node: ValueNode,
-    properties: dict[str, str],
-    values: dict[str, str],
-    visited: set[tuple[str, bool]] | None = None,
-) -> bool:
-    """Return True if all `<type>` and `<'prop'>` references in `node` can be resolved to built-in primitives."""
-    return not find_unresolved_refs(node, properties, values, visited)
 
 
 def extract_top_level_keywords(
@@ -608,17 +543,7 @@ def format_units_py(units_by_type: dict[str, set[str]]) -> str:
         '"""Auto-generated CSS unit tables extracted from `@webref/css`."""',
         "",
     ]
-    const_names = {
-        "<length>": "LENGTH_UNITS",
-        "<angle>": "ANGLE_UNITS",
-        "<time>": "TIME_UNITS",
-        "<frequency>": "FREQUENCY_UNITS",
-        "<resolution>": "RESOLUTION_UNITS",
-        "<flex>": "FLEX_UNITS",
-        "<decibel>": "DECIBEL_UNITS",
-        "<semitones>": "SEMITONES_UNITS",
-    }
-    for type_key, const_name in const_names.items():
+    for type_key, const_name in _UNIT_CONST_NAMES.items():
         sorted_units = sorted(units_by_type.get(type_key, set()))
         items_str = ", ".join(repr(u) for u in sorted_units)
         lines.append(f"{const_name}: frozenset[str] = frozenset({{{items_str}}})")
@@ -629,7 +554,7 @@ def format_units_py(units_by_type: dict[str, set[str]]) -> str:
             "UNITS_BY_TYPE: frozendict[str, frozenset[str]] = frozendict({",
         ]
     )
-    for type_key, const_name in const_names.items():
+    for type_key, const_name in _UNIT_CONST_NAMES.items():
         lines.append(f"    {type_key!r}: {const_name},")
     lines.extend(
         [
@@ -649,24 +574,11 @@ def format_specs_py(
     properties: dict[str, str],
     values: dict[str, str],
     atrules: Mapping[str, AtRuleSpec],
-    engine_counts: dict[str, int] | None = None,
-    support_cfg: dict[str, Any] | None = None,
-    relative_color_channels: dict[str, set[str]] | None = None,
+    *,
+    engine_counts: Mapping[str, int],
+    support_cfg: Mapping[str, Any],
+    relative_color_channels: Mapping[str, set[str]],
 ) -> str:
-    if engine_counts is None:
-        from stixis._generated import specs as existing_specs
-
-        engine_counts = dict(getattr(existing_specs, "PROPERTY_ENGINE_COUNTS", {}))
-    if support_cfg is None:
-        support_cfg = {}
-    if relative_color_channels is None:
-        from stixis._generated import specs as existing_specs
-
-        relative_color_channels = {
-            k: set(v)
-            for k, v in getattr(existing_specs, "RELATIVE_COLOR_CHANNEL_KEYWORDS", {}).items()
-        }
-
     default_min_engines = int(support_cfg.get("default_min_engines", 2))
     allow_props = sorted(set(support_cfg.get("allow_properties", [])))
 
@@ -823,19 +735,22 @@ def _write_or_check(path: Path, content: str, check: bool) -> bool:
     return True
 
 
+def _resolve_meta_dir(patches: Mapping[str, Any], key: str) -> Path:
+    raw = Path(patches["meta"][key]).expanduser()
+    return raw if raw.is_absolute() else (Path.home() / raw)
+
+
 def resolve_default_webref_dir(patches: dict[str, Any], *, explicit_patches: bool) -> Path:
     if not explicit_patches and UPSTREAM_WEBREF_CSS_DIR.is_dir():
         return UPSTREAM_WEBREF_CSS_DIR
-    raw_webref = Path(patches["meta"]["webref_css_dir"]).expanduser()
-    return raw_webref if raw_webref.is_absolute() else (Path.home() / raw_webref)
+    return _resolve_meta_dir(patches, "webref_css_dir")
 
 
 def resolve_default_bcd_dir(patches: dict[str, Any], *, explicit_patches: bool) -> Path | None:
     if not explicit_patches and (UPSTREAM_BCD_CSS_DIR / "properties").is_dir():
         return UPSTREAM_BCD_CSS_DIR
     if "bcd_css_dir" in patches.get("meta", {}):
-        raw_bcd = Path(patches["meta"]["bcd_css_dir"]).expanduser()
-        candidate_bcd = raw_bcd if raw_bcd.is_absolute() else (Path.home() / raw_bcd)
+        candidate_bcd = _resolve_meta_dir(patches, "bcd_css_dir")
         if (candidate_bcd / "properties").is_dir():
             return candidate_bcd
     return None
@@ -896,10 +811,11 @@ def main(argv: list[str] | None = None) -> int:
         bcd_dir = resolve_default_bcd_dir(patches, explicit_patches=explicit_patches)
 
     if bcd_dir is None and args.check:
-        missing_desc: Path | str = "bcd_css_dir"
-        if "bcd_css_dir" in patches.get("meta", {}):
-            raw_bcd = Path(patches["meta"]["bcd_css_dir"]).expanduser()
-            missing_desc = raw_bcd if raw_bcd.is_absolute() else (Path.home() / raw_bcd)
+        missing_desc: Path | str = (
+            _resolve_meta_dir(patches, "bcd_css_dir")
+            if "bcd_css_dir" in patches.get("meta", {})
+            else "bcd_css_dir"
+        )
         print(
             f"{patches_path}:1: missing bcd_css_dir {missing_desc} (required with --check)",
             file=sys.stderr,
@@ -927,8 +843,8 @@ def main(argv: list[str] | None = None) -> int:
 
     resolvable_props = sum(
         1
-        for p, syn in properties.items()
-        if is_node_resolvable(compile_value_syntax(syn), properties, values)
+        for syn in properties.values()
+        if not find_unresolved_refs(compile_value_syntax(syn), properties, values)
     )
     total_props = len(properties)
 
@@ -940,7 +856,7 @@ def main(argv: list[str] | None = None) -> int:
     resolvable_descs = sum(
         1
         for _, _, dsyn in all_descs
-        if is_node_resolvable(compile_value_syntax(dsyn), properties, values)
+        if not find_unresolved_refs(compile_value_syntax(dsyn), properties, values)
     )
     total_descs = len(all_descs)
 

@@ -34,11 +34,8 @@ def _consume_escape(text: str, pos: int) -> tuple[str, int]:
         while pos < n and len(hex_digits) < 6 and text[pos] in "0123456789abcdefABCDEF":
             hex_digits.append(text[pos])
             pos += 1
-        if pos < n and text[pos] in (" ", "\t", "\n", "\r", "\f"):
-            if text[pos : pos + 2] == "\r\n":
-                pos += 2
-            else:
-                pos += 1
+        if pos < n and text[pos] in (" ", "\t", "\n"):
+            pos += 1
         cp = int("".join(hex_digits), 16)
         if cp == 0 or (0xD800 <= cp <= 0xDFFF) or cp > 0x10FFFF:
             return "\ufffd", pos
@@ -60,7 +57,7 @@ def _starts_with_valid_escape(text: str, pos: int) -> bool:
         return False
     if pos + 1 >= len(text):
         return True
-    return text[pos + 1] not in ("\n", "\r", "\f")
+    return text[pos + 1] != "\n"
 
 
 def _starts_an_ident_sequence(text: str, pos: int) -> bool:
@@ -159,15 +156,13 @@ def _consume_number(text: str, pos: int) -> tuple[str, int | float, bool, int]:
 
 def _consume_unquoted_url(text: str, pos: int) -> tuple[str, int]:
     n = len(text)
-    while pos < n and text[pos] in (" ", "\t", "\n", "\r", "\f"):
-        pos += 1
     chars: list[str] = []
     while pos < n:
         ch = text[pos]
         if ch == ")":
             return "".join(chars), pos + 1
-        if ch in (" ", "\t", "\n", "\r", "\f"):
-            while pos < n and text[pos] in (" ", "\t", "\n", "\r", "\f"):
+        if ch in (" ", "\t", "\n"):
+            while pos < n and text[pos] in (" ", "\t", "\n"):
                 pos += 1
             if pos < n and text[pos] == ")":
                 return "".join(chars), pos + 1
@@ -198,11 +193,16 @@ def _has_ws_after(text: str, pos: int) -> bool:
     return pos < n and text[pos] in (" ", "\t", "\n")
 
 
-def tokenize_css(text: str, *, preserve_whitespace: bool = False) -> list[CssToken]:
-    """Tokenize a CSS string according to W3C CSS Syntax Module Level 3 §4."""
-    normalized = (
+def _normalize_css_input(text: str) -> str:
+    """Apply CSS Syntax Level 3 §3.3 input stream preprocessing."""
+    return (
         text.replace("\r\n", "\n").replace("\r", "\n").replace("\f", "\n").replace("\x00", "\ufffd")
     )
+
+
+def tokenize_css(text: str, *, preserve_whitespace: bool = False) -> list[CssToken]:
+    """Tokenize a CSS string according to W3C CSS Syntax Module Level 3 §4."""
+    normalized = _normalize_css_input(text)
     tokens: list[CssToken] = []
     pos = 0
     n = len(normalized)

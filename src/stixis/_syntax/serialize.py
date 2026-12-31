@@ -31,15 +31,10 @@ __all__ = [
     "CSS_WIDE_KEYWORDS",
     "RESERVED_CUSTOM_IDENT_KEYWORDS",
     "_is_valid_dimension_unit",
-    "_needs_token_boundary_separator",
     "_serialize_dimension_unit",
+    "_whitespace_preserving_separator",
     "ascii_lower",
-    "canonicalize_unit",
-    "check_numeric_bounds",
-    "escape_char",
-    "escape_code_point",
     "format_token_sequence",
-    "is_ident_char",
     "serialize_custom_ident",
     "serialize_dashed_ident",
     "serialize_dimension",
@@ -51,6 +46,7 @@ __all__ = [
     "serialize_unrestricted_ident",
     "serialize_url",
     "serialize_url_modifier",
+    "validate_finite_number",
 ]
 
 
@@ -77,18 +73,6 @@ def escape_char(ch: str) -> str:
     return f"\\{ch}"
 
 
-def is_ident_char(ch: str) -> bool:
-    """Return True if `ch` is an unescaped CSS identifier code point (`cssom-1` §2.1)."""
-    cp = ord(ch)
-    return (
-        cp >= 0x0080
-        or ch in ("-", "_")
-        or ("0" <= ch <= "9")
-        or ("A" <= ch <= "Z")
-        or ("a" <= ch <= "z")
-    )
-
-
 def serialize_ident(value: str) -> str:
     """Serialize a CSS identifier according to `cssom-1` §2.1 `serialize an identifier`."""
     if not isinstance(value, str) or value == "":
@@ -112,7 +96,7 @@ def serialize_ident(value: str) -> str:
             out.append(escape_code_point(cp))
         elif idx == 0 and ch == "-" and length == 1:
             out.append(escape_char(ch))
-        elif is_ident_char(ch):
+        elif _is_ident_code_point(ch):
             out.append(ch)
         else:
             out.append(escape_char(ch))
@@ -135,10 +119,8 @@ def serialize_custom_ident(
 
 def serialize_dashed_ident(value: str) -> str:
     """Validate and serialize a `<dashed-ident>` (`--*`)."""
-    if not isinstance(value, str) or not value.startswith("--") or len(value) < 2:
+    if not isinstance(value, str) or not value.startswith("--"):
         raise StixisValidationError("<dashed-ident>", "<dashed-ident>", value)
-    if value == "--":
-        return "--"
     return f"--{serialize_unrestricted_ident(value[2:])}"
 
 
@@ -151,7 +133,7 @@ def serialize_unrestricted_ident(value: str) -> str:
             out.append("\ufffd")
         elif (0x0001 <= cp <= 0x001F) or cp == 0x007F:
             out.append(escape_code_point(cp))
-        elif is_ident_char(ch):
+        elif _is_ident_code_point(ch):
             out.append(ch)
         else:
             out.append(escape_char(ch))
@@ -290,6 +272,28 @@ def serialize_integer(
     return str(int_val)
 
 
+def validate_finite_number(
+    value: Any,
+    *,
+    target: str,
+    expected_syntax: str,
+) -> int | float:
+    """Validate that `value` is a finite non-bool `int` or `float` representable as `float`."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise StixisValidationError(target, expected_syntax, value)
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise StixisValidationError(target, expected_syntax, value)
+    else:
+        try:
+            fval = float(value)
+        except OverflowError as exc:
+            raise StixisValidationError(target, expected_syntax, value) from exc
+        if not math.isfinite(fval):
+            raise StixisValidationError(target, expected_syntax, value)
+    return value
+
+
 def serialize_number(
     value: Any,
     *,
@@ -299,29 +303,19 @@ def serialize_number(
     expected_syntax: str = "<number>",
 ) -> str:
     """Validate and serialize a CSS `<number>` (`cssom-1` §6.7.2: shortest base-10, max 6 decimals, no scientific notation)."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise StixisValidationError(target, expected_syntax, value)
-    if isinstance(value, float):
-        if not math.isfinite(value):
-            raise StixisValidationError(target, expected_syntax, value)
-    else:
-        try:
-            float(value)
-        except OverflowError as exc:
-            raise StixisValidationError(target, expected_syntax, value) from exc
+    num = validate_finite_number(value, target=target, expected_syntax=expected_syntax)
+    check_numeric_bounds(num, min_val, max_val, target, expected_syntax)
 
-    check_numeric_bounds(value, min_val, max_val, target, expected_syntax)
+    if isinstance(num, int):
+        return str(num)
 
-    if isinstance(value, int):
-        return str(value)
-
-    if value == 0.0:
+    if num == 0.0:
         return "0"
 
-    if value.is_integer() and abs(value) < 1e16:
-        return str(int(value))
+    if num.is_integer() and abs(num) < 1e16:
+        return str(int(num))
 
-    raw_dec = Decimal(str(value))
+    raw_dec = Decimal(str(num))
     prec = max(28, raw_dec.adjusted() + 8)
     dec = Context(prec=prec, rounding=ROUND_HALF_UP).quantize(raw_dec, Decimal("0.000001"))
     if dec == 0:
@@ -358,23 +352,6 @@ def serialize_percentage(
     return f"{num_str}%"
 
 
-def canonicalize_unit(
-    unit: str,
-    allowed_units: frozenset[str],
-    lower_to_canonical: Mapping[str, str],
-    target: str,
-    expected_syntax: str,
-    raw_value: Any,
-) -> str:
-    """Validate a unit against `allowed_units` (ASCII case-insensitively) and return its canonical casing."""
-    if unit in allowed_units:
-        return unit
-    canon = lower_to_canonical.get(ascii_lower(unit))
-    if canon is not None:
-        return canon
-    raise StixisValidationError(target, expected_syntax, raw_value)
-
-
 def serialize_dimension(
     value: Any,
     *,
@@ -402,9 +379,9 @@ def serialize_dimension(
     else:
         raise StixisValidationError(target, expected_syntax, value)
 
-    canon_unit = canonicalize_unit(
-        unit, allowed_units, lower_to_canonical, target, expected_syntax, value
-    )
+    canon_unit = unit if unit in allowed_units else lower_to_canonical.get(ascii_lower(unit))
+    if canon_unit is None:
+        raise StixisValidationError(target, expected_syntax, value)
     num_str = serialize_number(
         num,
         min_val=min_val,
@@ -549,7 +526,6 @@ def format_token_sequence(
                 tok_text = f"{num_s}%"
         elif tok.kind == "dimension":
             assert tok.num is not None
-            assert tok.unit is not None
             if preserve_whitespace and tok.value:
                 num_s = tok.value
             else:
@@ -559,26 +535,40 @@ def format_token_sequence(
         else:
             tok_text = tok.value
 
-        sep = ""
-        if prev is None:
-            sep = ""
-        elif preserve_whitespace:
-            if prev.kind in ("function", "(", "[") or tok.kind in (")", "]", "comma", "semicolon"):
+        if prev is not None:
+            if preserve_whitespace:
+                sep = _whitespace_preserving_separator(prev, tok, has_ws=has_ws, tok_text=tok_text)
+            elif prev.kind in ("function", "(", "[") or tok.kind in (
+                ")",
+                "]",
+                "comma",
+                "semicolon",
+                "colon",
+            ):
                 sep = ""
-            elif prev.kind == "comma" or has_ws:
+            else:
                 sep = " "
-            elif _needs_token_boundary_separator(prev, tok, tok_text=tok_text):
-                sep = "/**/"
-        elif not (
-            prev.kind in ("function", "(", "[")
-            or tok.kind in (")", "]", "comma", "semicolon", "colon")
-        ):
-            sep = " "
-
-        if sep:
-            out.append(sep)
+            if sep:
+                out.append(sep)
 
         out.append(tok_text)
         prev = tok
 
     return "".join(out)
+
+
+def _whitespace_preserving_separator(
+    prev: CssToken,
+    cur: CssToken,
+    *,
+    has_ws: bool,
+    tok_text: str,
+) -> str:
+    """Return the CSS separator (`""`, `" "`, or `"/**/"`) between adjacent tokens when preserving whitespace."""
+    if prev.kind in ("function", "(", "[") or cur.kind in (")", "]", "comma", "semicolon"):
+        return ""
+    if prev.kind == "comma" or has_ws:
+        return " "
+    if _needs_token_boundary_separator(prev, cur, tok_text=tok_text):
+        return "/**/"
+    return ""

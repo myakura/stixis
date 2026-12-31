@@ -1,6 +1,7 @@
 """Shared CSS target resolution (`resolve_target_syntax`, `lookup_value_node`, `is_property_enabled`)."""
 
 from functools import lru_cache
+from typing import Any
 
 from stixis._generated import specs as _specs
 from stixis._generated.specs import (
@@ -93,6 +94,21 @@ def is_property_enabled(prop: str, options: SerializationOptions = DEFAULT_OPTIO
     return _specs.PROPERTY_ENGINE_COUNTS.get(prop, 0) >= options.min_engines
 
 
+def experimental_property_error(
+    prop: str,
+    options: SerializationOptions,
+    invalid_value: Any,
+) -> StixisValidationError:
+    """Build the `StixisValidationError` for a property gated out by `options.min_engines`."""
+    eng = _specs.PROPERTY_ENGINE_COUNTS.get(prop, 0)
+    return StixisValidationError(
+        prop,
+        f"CSS property with >= {options.min_engines} browser engines (got {eng})",
+        invalid_value,
+        f"Experimental CSS property {prop!r} ({eng} engine(s)) is disabled by min_engines={options.min_engines}; pass SerializationOptions(min_engines={eng}) or extra_properties=frozenset({{{prop!r}}})",
+    )
+
+
 def resolve_type_syntax(type_name: str) -> tuple[str, str] | None:
     """Return `(canonical_type_name, syntax_str)` for a known `<type>` (`VALUE_SYNTAXES` or `SUPPORTED_BUILTIN_TYPES`), or `None`."""
     syn = VALUE_SYNTAXES.get(type_name)
@@ -163,13 +179,7 @@ def resolve_target_syntax(
     syn = PROPERTY_SYNTAXES.get(norm_prop)
     if syn is not None:
         if not is_property_enabled(norm_prop, options):
-            eng = _specs.PROPERTY_ENGINE_COUNTS.get(norm_prop, 0)
-            raise StixisValidationError(
-                norm_prop,
-                f"CSS property with >= {options.min_engines} browser engines (got {eng})",
-                target,
-                f"Experimental CSS property {norm_prop!r} ({eng} engine(s)) is disabled by min_engines={options.min_engines}; pass SerializationOptions(min_engines={eng}) or extra_properties=frozenset({{{norm_prop!r}}})",
-            )
+            raise experimental_property_error(norm_prop, options, target)
         return norm_prop, None, syn, compile_value_syntax(syn)
 
     resolved_type = resolve_type_syntax(f"<{norm_prop}>")

@@ -9,13 +9,16 @@ from typing import Any, ClassVar, NoReturn
 
 from stixis._generated import specs as _specs
 from stixis._generated.specs import (
-    ALWAYS_ALLOWED_PROPERTIES,
     ATRULE_DESCRIPTORS,
     ATRULE_PRELUDE_SYNTAXES,
     DEFAULT_MIN_ENGINES,
     PROPERTY_SYNTAXES,
 )
-from stixis._grammar.targets import normalize_identifier_key, resolve_target_syntax
+from stixis._grammar.targets import (
+    is_property_enabled,
+    normalize_identifier_key,
+    resolve_target_syntax,
+)
 from stixis._syntax.serialize import ascii_lower
 from stixis.api import canonicalize
 from stixis.errors import StixisError
@@ -238,7 +241,7 @@ def _inspect_target(raw_target: str, *, at_rule: str | None = None) -> _InspectI
             python_key=norm_name.replace("-", "_"),
             syntax=syn,
             engines=eng,
-            enabled_by_default=eng >= DEFAULT_MIN_ENGINES or norm_name in ALWAYS_ALLOWED_PROPERTIES,
+            enabled_by_default=is_property_enabled(norm_name),
             also_descriptor_in=also_in_at_rules,
             python_inputs=_describe_python_inputs(norm_name, syn),
         )
@@ -293,13 +296,8 @@ def _run_check(args: argparse.Namespace) -> int:
     at_rule: str | None = args.at_rule
 
     stripped = target.strip()
-    if not stripped:
-        ctx = f" (in {at_rule})" if at_rule else ""
-        sys.stderr.write(f"error: unknown CSS target {target!r}{ctx}\n")
-        return EXIT_NOT_FOUND
-
     is_custom_prop = False
-    if not stripped.startswith(("<", "@")) and at_rule is None:
+    if stripped and not stripped.startswith(("<", "@")) and at_rule is None:
         try:
             norm_prop = normalize_identifier_key(stripped)
             is_custom_prop = norm_prop.startswith("--") and len(norm_prop) >= 3
@@ -401,11 +399,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except SystemExit as exc:
         code = exc.code if isinstance(exc.code, int) else EXIT_USAGE_ERROR
         return code
-    handler = getattr(args, "handler", None)
-    if handler is None:
-        parser.print_help(sys.stderr)
-        return EXIT_USAGE_ERROR
-    return int(handler(args))
+    return int(args.handler(args))
 
 
 if __name__ == "__main__":

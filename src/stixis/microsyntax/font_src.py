@@ -67,12 +67,9 @@ class FontSrc:
                 )
             if not isinstance(self.local, str) or not self.local:
                 raise StixisValidationError("src", "<font-src>", self.local)
-            _serialize_local_font(self.local, target="src")
             return
 
-        if isinstance(self.url, (str, Url)):
-            serialize_url(self.url)
-        else:
+        if not isinstance(self.url, (str, Url)):
             raise StixisValidationError("src", "<font-src>", self.url)
 
         if self.format is not None:
@@ -155,13 +152,8 @@ def _serialize_local_font(
     *,
     options: SerializationOptions = DEFAULT_OPTIONS,
     target: str = "src",
-    expected_syntax: str = "<font-src>",
-    invalid_value: Any = None,
 ) -> str:
-    err_val = family if invalid_value is None else invalid_value
-    if not family:
-        raise StixisValidationError(target, expected_syntax, err_val)
-    fam_str = serialize_family_name(family, options=options, target=target, is_quoted_token=True)
+    fam_str = serialize_family_name(family, options=options, target=target)
     return f"local({fam_str})"
 
 
@@ -175,13 +167,7 @@ def serialize_single_font_src(
     expected_syntax = "<font-src>"
 
     if isinstance(item, LocalFont):
-        return _serialize_local_font(
-            item.family,
-            options=options,
-            target=target,
-            expected_syntax=expected_syntax,
-            invalid_value=item,
-        )
+        return _serialize_local_font(item.family, options=options, target=target)
 
     if isinstance(item, Url):
         return serialize_url(item, options=options)
@@ -193,13 +179,7 @@ def serialize_single_font_src(
 
     if isinstance(item, FontSrc):
         if item.local is not None:
-            return _serialize_local_font(
-                item.local,
-                options=options,
-                target=target,
-                expected_syntax=expected_syntax,
-                invalid_value=item,
-            )
+            return _serialize_local_font(item.local, options=options, target=target)
         assert item.url is not None
         parts = [serialize_url(item.url, options=options)]
         if item.format is not None:
