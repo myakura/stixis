@@ -12,7 +12,7 @@ from stixis.errors import StixisError
 
 @dataclass(frozen=True, slots=True)
 class SerializationOptions:
-    """Controls CSS serialization details across W3C CSSOM and Cleome compatibility modes."""
+    """Controls CSS serialization details such as quoting, descriptor aliases, and engine-support thresholds."""
 
     quote_char: Literal['"', "'"] = '"'
     always_quote_family_name: bool = True
@@ -58,17 +58,6 @@ class SerializationOptions:
         return cls(
             always_quote_family_name=False,
             normalize_zero_oblique=True,
-            min_engines=eff_min,
-        )
-
-    @classmethod
-    def cleome(cls, *, min_engines: int | None = None) -> SerializationOptions:
-        """Cleome-compatible serialization mode (`'` quotes, `font-stretch`, `format('woff2')`)."""
-        eff_min = DEFAULT_MIN_ENGINES if min_engines is None else min_engines
-        return cls(
-            quote_char="'",
-            font_face_stretch_alias="font-stretch",
-            quote_font_format=True,
             min_engines=eff_min,
         )
 

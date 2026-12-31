@@ -155,18 +155,17 @@ def test_security_and_descriptor_resolution_regressions(
     nested = AtRule(
         "@media", "screen", rules=[FontFace(font_family="Inter", src=Url("inter.woff2"))]
     )
-    cleome_out = dumps(nested, options=SerializationOptions.cleome())
-    assert "font-family: 'Inter';" in cleome_out
-    assert "src: url('inter.woff2');" in cleome_out
+    single_quote_opts = SerializationOptions(quote_char="'")
+    single_quote_out = dumps(nested, options=single_quote_opts)
+    assert "font-family: 'Inter';" in single_quote_out
+    assert "src: url('inter.woff2');" in single_quote_out
 
     nested_style = StyleRule(
         ".card",
         {"font_family": "Inter"},
         rules=[StyleRule("&:hover", {"font_family": "Noto Sans JP"})],
     )
-    assert "font-family: 'Noto Sans JP';" in dumps(
-        nested_style, options=SerializationOptions.cleome()
-    )
+    assert "font-family: 'Noto Sans JP';" in dumps(nested_style, options=single_quote_opts)
 
     assert (
         serialize_value("@font-face/font-style", ("oblique", Deg(-10), Deg(20)))
@@ -203,7 +202,7 @@ def test_engine_support_threshold_toggle_and_extra_properties(
     rule_1eng = StyleRule(
         "p",
         {"hanging_punctuation": "first"},
-        options=SerializationOptions.cleome(min_engines=1),
+        options=SerializationOptions(quote_char="'", min_engines=1),
     )
     assert "hanging-punctuation: first;" in str(rule_1eng)
     assert (

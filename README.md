@@ -91,7 +91,16 @@ if __name__ == "__main__":
     )
 
     print(dumps(sheet))
-    print(dumps(sheet, options=SerializationOptions.cleome()))
+    print(
+        dumps(
+            sheet,
+            options=SerializationOptions(
+                quote_char="'",
+                font_face_stretch_alias="font-stretch",
+                quote_font_format=True,
+            ),
+        )
+    )
 ```
 
 ## CLI usage

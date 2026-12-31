@@ -7,7 +7,6 @@ from typing import Any
 
 from stixis._syntax.tokenizer import CssToken, tokenize_css
 from stixis.errors import StixisSyntaxError, StixisValidationError
-from stixis.options import DEFAULT_OPTIONS, SerializationOptions
 
 MAX_CODEPOINT = 0x10FFFF
 
@@ -277,7 +276,6 @@ def format_urange(
     value: Any,
     *,
     coalesce: bool = False,
-    options: SerializationOptions = DEFAULT_OPTIONS,
 ) -> str:
     """Validate and format a `unicode-range` value into a comma-separated CSS string."""
     intervals = parse_urange(value, coalesce=coalesce)
@@ -289,7 +287,6 @@ def compact_urange(
     forbidden: Iterable[int] = (),
     *,
     max_gap: int = 0x80,
-    options: SerializationOptions = DEFAULT_OPTIONS,
 ) -> str:
     """Compact target code points into minimal `unicode-range` intervals using CSS Cascade Shadowing.
 

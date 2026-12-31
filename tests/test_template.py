@@ -94,7 +94,7 @@ def test_comment_template_sanitization_and_all_comment_paths() -> None:
 
 def test_comment_template_snapshots_mutable_and_custom_interpolations() -> None:
     items = ["alpha"]
-    cleome = SerializationOptions.cleome()
+    single_quote = SerializationOptions(quote_char="'")
 
     class CustomUrl(Url):
         def __str__(self) -> str:
@@ -118,15 +118,15 @@ def test_comment_template_snapshots_mutable_and_custom_interpolations() -> None:
     items.append("beta")
 
     assert (
-        c_node.format(options=cleome)
+        c_node.format(options=single_quote)
         == "/* ['alpha'] url('a.woff2') local('Inter') url('c.woff2') local('Serif') custom-url custom-local */"
     )
-    assert "/* ['alpha'] url('a.woff2') */" in s_rule.format(options=cleome)
-    assert "/* ['alpha'] url('a.woff2') */" in sheet.format(options=cleome)
+    assert "/* ['alpha'] url('a.woff2') */" in s_rule.format(options=single_quote)
+    assert "/* ['alpha'] url('a.woff2') */" in sheet.format(options=single_quote)
 
 
 def test_comment_template_evaluates_interpolations_once_before_rendering() -> None:
-    cleome = SerializationOptions.cleome()
+    single_quote = SerializationOptions(quote_char="'")
 
     class CountingStr:
         def __init__(self, label: str) -> None:
@@ -158,7 +158,7 @@ def test_comment_template_evaluates_interpolations_once_before_rendering() -> No
     assert c_str.str_calls == 1
     assert c_fmt.format_calls == 1
     assert str(c_node) == '/* s#1 f:tag#1 url("a.woff2") */'
-    assert c_node.format(options=cleome) == "/* s#1 f:tag#1 url('a.woff2') */"
+    assert c_node.format(options=single_quote) == "/* s#1 f:tag#1 url('a.woff2') */"
     assert c_str.str_calls == 1
     assert c_fmt.format_calls == 1
 
@@ -181,14 +181,14 @@ def test_comment_template_evaluates_interpolations_once_before_rendering() -> No
     )
 
     assert str(o_node) == '/* once-node url("a.woff2") */'
-    assert o_node.format(options=cleome) == "/* once-node url('a.woff2') */"
-    assert "/* once-rule url('a.woff2') */" in o_rule.format(options=cleome)
-    assert "/* once-at */" in o_at.format(options=cleome)
-    assert "/* once-child */" in o_at.format(options=cleome)
-    assert "/* once-ff */" in o_ff.format(options=cleome)
-    cleome_sheet = o_sheet.format(options=cleome)
-    assert "/* once-hdr url('b.woff2') */" in cleome_sheet
-    assert "/* once-top */" in cleome_sheet
+    assert o_node.format(options=single_quote) == "/* once-node url('a.woff2') */"
+    assert "/* once-rule url('a.woff2') */" in o_rule.format(options=single_quote)
+    assert "/* once-at */" in o_at.format(options=single_quote)
+    assert "/* once-child */" in o_at.format(options=single_quote)
+    assert "/* once-ff */" in o_ff.format(options=single_quote)
+    single_quote_sheet = o_sheet.format(options=single_quote)
+    assert "/* once-hdr url('b.woff2') */" in single_quote_sheet
+    assert "/* once-top */" in single_quote_sheet
 
     class OneShotInt(int):
         calls: int
@@ -338,7 +338,7 @@ def test_template_comment_nodes_compare_and_hash_by_structure() -> None:
     assert u1 != u_str
     assert u1 != u_interp_str
     h_before = hash(u1)
-    assert u1.format(options=SerializationOptions.cleome()) == (
+    assert u1.format(options=SerializationOptions(quote_char="'")) == (
         "/* ref url('a.woff2') local('Inter') */"
     )
     assert hash(u1) == h_before
