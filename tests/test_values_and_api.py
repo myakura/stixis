@@ -184,7 +184,7 @@ def test_serialization_options_validates_fields_in_post_init() -> None:
         options_cls(extra_properties={"width"})
 
 
-def test_cleome_and_cssom_serialization_options_presets() -> None:
+def test_custom_and_cssom_serialization_options() -> None:
     ff = FontFace(
         font_family="Noto Sans JP",
         font_style=("oblique", Deg(-10), Deg(20)),
@@ -206,12 +206,19 @@ def test_cleome_and_cssom_serialization_options_presets() -> None:
         in default_css
     )
 
-    cleome_css = dumps(ff, options=SerializationOptions.cleome())
-    assert "font-family: 'Noto Sans JP';" in cleome_css
-    assert "font-stretch: 75% 125%;" in cleome_css
+    custom_css = dumps(
+        ff,
+        options=SerializationOptions(
+            quote_char="'",
+            font_face_stretch_alias="font-stretch",
+            quote_font_format=True,
+        ),
+    )
+    assert "font-family: 'Noto Sans JP';" in custom_css
+    assert "font-stretch: 75% 125%;" in custom_css
     assert (
         "src: url('sub-0.woff2') format('woff2') tech(variations, color-colrv1), local('Noto Sans JP');"
-        in cleome_css
+        in custom_css
     )
 
     cssom_css = dumps(ff, options=SerializationOptions.cssom())

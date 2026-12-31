@@ -426,7 +426,7 @@ def test_vds_implicit_comma_elision_and_gradients() -> None:
         serialize_value(
             "background",
             [Url("a.png"), Keyword("red")],
-            options=SerializationOptions.cleome(),
+            options=SerializationOptions(quote_char="'"),
         )
         == "url('a.png'), red"
     )

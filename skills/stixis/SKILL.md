@@ -96,7 +96,7 @@ Use Python 3.14+ `t"..."` templates for CSS comments (`CommentNode`, `comment=`,
 `SerializationOptions` validates all fields in `__post_init__` and raises `StixisError` (a `ValueError` subclass) on invalid `quote_char`, `font_face_stretch_alias`, boolean flags, `min_engines` outside `0..3` (or `bool`), or non-`frozenset[str]` `extra_properties`.
 
 * `SerializationOptions()` (default): double quotes `"`, `<family-name>` always quoted, `font-width` descriptor name, unquoted `format(woff2)`, `min_engines=2`.
-* `SerializationOptions.cleome(min_engines=...)`: single quotes `'`, `@font-face` outputs `font-stretch` instead of `font-width`, and quotes `format('woff2')`.
+* `SerializationOptions(quote_char="'", font_face_stretch_alias="font-stretch", quote_font_format=True, min_engines=...)`: explicit single-quoted serialization with `@font-face` `font-stretch` and quoted `format('woff2')`.
 * `SerializationOptions.cssom(min_engines=...)`: W3C CSSOM shortest serialization. Unquotes valid `<custom-ident>+` family names such as `Noto Sans JP`, while keeping digit-starting or keyword-colliding names quoted.
 * **Engine support threshold (`min_engines` and `extra_properties`).** `min_engines` (default `2`, range `0..3`) gates top-level CSS properties using shipping unprefixed engine counts (Blink, Gecko, WebKit, including `partial_implementation: true` entries) from `@mdn/browser-compat-data`, plus the allowlist in `codegen/spec_patches.toml`. It does not gate `@at-rule` descriptors, `<type>` targets, or individual functions/keywords inside an enabled property's grammar. Pass `min_engines=1` to allow single-engine properties or `extra_properties=frozenset({"hanging-punctuation"})` to enable specific properties.
 

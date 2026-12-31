@@ -108,8 +108,13 @@ def test_comment_node_section_spacing_and_options_context(
     assert "\n\n/* === Italic === */\n@font-face" in rendered
     assert "/*" not in dumps(sheet, minify=True)
 
-    cleome_1eng = SerializationOptions.cleome(min_engines=1)
-    with using_options(cleome_1eng):
+    opts_1eng = SerializationOptions(
+        quote_char="'",
+        font_face_stretch_alias="font-stretch",
+        quote_font_format=True,
+        min_engines=1,
+    )
+    with using_options(opts_1eng):
         s_ctx = StyleSheet(
             rules=[
                 FontFace(
@@ -141,7 +146,7 @@ def test_comment_node_section_spacing_and_options_context(
     child_1eng = StyleRule(
         "p",
         {"hanging_punctuation": "first"},
-        options=SerializationOptions.cleome(min_engines=1),
+        options=opts_1eng,
     )
     assert "hanging-punctuation: first;" in dumps(StyleSheet([child_1eng]))
 
@@ -214,12 +219,17 @@ def test_ast_nodes_copy_mutable_containers_and_are_hashable() -> None:
     assert isinstance(s.rules, tuple)
     assert isinstance(s.selector, tuple)
     assert hash(s) == hash(s)
-    formatted_cleome = s.format(options=SerializationOptions.cleome())
-    assert "color: red;" in formatted_cleome
-    assert "font-family: 'Inter', sans-serif;" in formatted_cleome
-    assert "font-feature-settings: 'liga', 'dlig' 0;" in formatted_cleome
-    assert "font-variation-settings: 'wght' 700;" in formatted_cleome
-    assert "&:hover" in formatted_cleome
+    single_quote_opts = SerializationOptions(
+        quote_char="'",
+        font_face_stretch_alias="font-stretch",
+        quote_font_format=True,
+    )
+    formatted_single_quote = s.format(options=single_quote_opts)
+    assert "color: red;" in formatted_single_quote
+    assert "font-family: 'Inter', sans-serif;" in formatted_single_quote
+    assert "font-feature-settings: 'liga', 'dlig' 0;" in formatted_single_quote
+    assert "font-variation-settings: 'wght' 700;" in formatted_single_quote
+    assert "&:hover" in formatted_single_quote
 
     ff_descs: dict[str, object] = {
         "font_family": "Inter",
@@ -235,10 +245,10 @@ def test_ast_nodes_copy_mutable_containers_and_are_hashable() -> None:
 
     assert isinstance(ff.descriptors, tuple)
     assert hash(ff) == hash(ff)
-    ff_cleome = ff.format(options=SerializationOptions.cleome())
-    assert "font-family: 'Inter';" in ff_cleome
-    assert "url('inter.woff2') format('woff2') tech(variations)" in ff_cleome
-    assert "U+3000-3001" in ff_cleome
+    ff_single_quote = ff.format(options=single_quote_opts)
+    assert "font-family: 'Inter';" in ff_single_quote
+    assert "url('inter.woff2') format('woff2') tech(variations)" in ff_single_quote
+    assert "U+3000-3001" in ff_single_quote
 
     at_rules = [s]
     at_pre = ["Inter", "Roboto"]
@@ -248,7 +258,7 @@ def test_ast_nodes_copy_mutable_containers_and_are_hashable() -> None:
     assert not isinstance(at.prelude, list)
     assert isinstance(at.rules, tuple)
     assert hash(at) == hash(at)
-    assert "'Inter', 'Roboto'" in at.format(options=SerializationOptions.cleome())
+    assert "'Inter', 'Roboto'" in at.format(options=single_quote_opts)
 
     sheet_rules: list[StyleRule | AtRule] = [ff, s, at]
     sheet = StyleSheet(sheet_rules)
@@ -256,26 +266,22 @@ def test_ast_nodes_copy_mutable_containers_and_are_hashable() -> None:
     assert isinstance(sheet.rules, tuple)
     assert len(sheet.rules) == 3
     assert hash(sheet) == hash(sheet)
-    assert "color: red;" in sheet.format(options=SerializationOptions.cleome())
+    assert "color: red;" in sheet.format(options=single_quote_opts)
 
     ff_noncontig = FontFace(unicode_range={0x41, 0x5A})
     assert "unicode-range: U+41, U+5A;" in ff_noncontig.format()
-    assert "unicode-range: U+41, U+5A;" in ff_noncontig.format(
-        options=SerializationOptions.cleome()
-    )
+    assert "unicode-range: U+41, U+5A;" in ff_noncontig.format(options=single_quote_opts)
 
     ff_two_urls = FontFace(src=["a.woff", "woff2"])
     assert 'src: url("a.woff"), url("woff2");' in ff_two_urls.format()
-    assert "src: url('a.woff'), url('woff2');" in ff_two_urls.format(
-        options=SerializationOptions.cleome()
-    )
+    assert "src: url('a.woff'), url('woff2');" in ff_two_urls.format(options=single_quote_opts)
 
     tpl_items = ["foo"]
     r_tpl = StyleRule("a", {"content": str(tpl_items)}, comment=t"{tpl_items}")
     tpl_items.append("bar")
     assert hash(r_tpl) == hash(r_tpl)
-    assert "/* ['foo'] */" in r_tpl.format(options=SerializationOptions.cleome())
-    assert "content: '[\\'foo\\']';" in r_tpl.format(options=SerializationOptions.cleome())
+    assert "/* ['foo'] */" in r_tpl.format(options=single_quote_opts)
+    assert "content: '[\\'foo\\']';" in r_tpl.format(options=single_quote_opts)
 
 
 def test_custom_property_and_raw_declaration_reject_dimension_injection() -> None:
@@ -323,15 +329,15 @@ def test_query_features_excluded_from_block_descriptors_and_options_propagated()
     assert "color: red;" in str(nested_cond)
     assert "width: 100px;" in str(nested_cond)
 
-    cleome = SerializationOptions.cleome()
+    single_quote = SerializationOptions(quote_char="'")
     raw_rule = StyleRule("p", [RawDeclaration("content", '"hi"')])
     assert raw_rule.format() == 'p {\n  content: "hi";\n}'
-    assert raw_rule.format(options=cleome) == "p {\n  content: 'hi';\n}"
+    assert raw_rule.format(options=single_quote) == "p {\n  content: 'hi';\n}"
     assert (
-        StyleRule("p", [RawDeclaration("content", '"hi"')], options=cleome).format()
+        StyleRule("p", [RawDeclaration("content", '"hi"')], options=single_quote).format()
         == "p {\n  content: 'hi';\n}"
     )
-    with using_options(cleome):
+    with using_options(single_quote):
         assert (
             str(StyleRule("p", [RawDeclaration("content", '"hi"')])) == "p {\n  content: 'hi';\n}"
         )
@@ -345,18 +351,18 @@ def test_query_features_excluded_from_block_descriptors_and_options_propagated()
     )
     assert str(StyleRule(":root", [raw_url_ctx])) == ":root {\n  --u: url('a.woff2');\n}"
 
-    assert serialize_value("--x", r'"\41 "', options=cleome) == r'"\41 "'
-    assert serialize_value("--x", "url(a)", options=cleome) == "url(a)"
+    assert serialize_value("--x", r'"\41 "', options=single_quote) == r'"\41 "'
+    assert serialize_value("--x", "url(a)", options=single_quote) == "url(a)"
     custom_raw = StyleRule(
         ":root", [RawDeclaration("--x", r'"\41 "'), RawDeclaration("--y", "url(a)")]
     )
-    assert custom_raw.format(options=cleome) == ':root {\n  --x: "\\41 ";\n  --y: url(a);\n}'
+    assert custom_raw.format(options=single_quote) == ':root {\n  --x: "\\41 ";\n  --y: url(a);\n}'
 
     custom_url = StyleRule(":root", {"--u": Url("a.woff2")})
     assert custom_url.format() == ':root {\n  --u: url("a.woff2");\n}'
-    assert custom_url.format(options=cleome) == ":root {\n  --u: url('a.woff2');\n}"
+    assert custom_url.format(options=single_quote) == ":root {\n  --u: url('a.woff2');\n}"
     assert (
-        StyleRule(":root", [RawDeclaration("--u", Url("a.woff2"))]).format(options=cleome)
+        StyleRule(":root", [RawDeclaration("--u", Url("a.woff2"))]).format(options=single_quote)
         == ":root {\n  --u: url('a.woff2');\n}"
     )
 
@@ -364,7 +370,7 @@ def test_query_features_excluded_from_block_descriptors_and_options_propagated()
         "a", {"color": "red"}, comment=t"ref {Url('a.woff2')} {LocalFont('Inter')}"
     )
     assert '/* ref url("a.woff2") local("Inter") */' in comment_rule.format()
-    assert "/* ref url('a.woff2') local('Inter') */" in comment_rule.format(options=cleome)
+    assert "/* ref url('a.woff2') local('Inter') */" in comment_rule.format(options=single_quote)
     with pytest.raises(StixisValidationError):
         RawDeclaration("--t", t"url({'a.woff2'})")
     with pytest.raises(StixisValidationError):
